@@ -105,6 +105,8 @@
       // --- speargun (gun space: barrel along -Z, origin at the top of the grip; built by tools/blender/speargun.py)
       const gt = A.maps('rig_speargun'), gunMat = UW.material({ map: gt.map, normalMap: gt.normalMap, normalFlip: -1, emis: 0.12, gloss: 0.55 });
       const body = new T.Mesh(A.geo('rig_speargun', 0), gunMat); body.frustumCulled = false; gun.add(body);
+      // the rubbers: drawn back to the shaft, or hanging slack from the muzzle once it has flown
+      this.bands = [2, 3].map((i) => { const m = new T.Mesh(A.geo('rig_speargun', i), gunMat); m.frustumCulled = false; if (i === 3) m.position.set(0, 0, -0.985); gun.add(m); return m; }); this.slackT = 9;
       // shaft (detaches when fired)
       this.shaftGeo = A.geo('rig_speargun', 1);
       this.shaft = new T.Mesh(this.shaftGeo, gunMat); this.shaft.position.set(0, 0.029, 0.04); this.shaft.frustumCulled = false; gun.add(this.shaft);
@@ -112,6 +114,7 @@
       this.line = new DB.Line(14, 0.004, new T.Vector3(0.9, 1.0, 1.0), 0.8); this.line.mesh.visible = false; scene.add(this.line.mesh);
       const am = DB.Rig.armMaterials(true);
       this.armR = new DB.Rig.Arm(false, DB.Rig.GRIPS.trigger, am); this.armL = new DB.Rig.Arm(true, DB.Rig.GRIPS.barrel, am);
+      this.armR.learn('pull', Object.assign({}, DB.Rig.GRIPS.trigger, { open: { 0: [24, 62, 40] } })); this.trig = 0; this.oR = [0, 0, 0, 0, 0]; this.oL = [0, 0, 0, 0, 0];
       gun.add(this.armR.group, this.armL.group);
       // dive computer on the left wrist: depth, time and air, read off the arm rather than the HUD
       {
@@ -132,7 +135,7 @@
     // ---------------------------------------------------------------- creatures
     makeFish(key, L) {
       const f = DB.Fish.get(key), sp = DB.Species[key];
-      const mat = DB.UW.material({ map: f.tex, vertexColors: f.col, swim: !sp.wing, swimV: sp.swimV, wing: sp.wing, silver: SILVER[key] || 0.5, side: T.DoubleSide });
+      const mat = DB.UW.material({ map: f.tex, normalMap: f.nor, normalFlip: f.up ? 1 : -1, vertexColors: f.col, swim: !sp.wing, swimV: sp.swimV, wing: sp.wing, silver: SILVER[key] || 0.5, side: T.DoubleSide });
       const mesh = new T.Mesh(f.geo, mat); mesh.scale.setScalar(L); mesh.rotation.order = 'YZX'; mesh.frustumCulled = false;
       return mesh;
     },
@@ -455,7 +458,6 @@
       if (key === 'starfish' && A.has('fab_starfish')) { const o = A.object('fab_starfish'); o.rotation.x = 0.8; return o; }
       if (key === 'treasure' && A.has('fab_chest')) { const o = A.object('fab_chest'); o.rotation.y = 2.3; return o; }
       if (key === 'crab' && A.has('fab_crab')) { const o = A.object('fab_crab'); o.rotation.y = 0.5; return o; }
-      if (key === 'manta') { const m = new T.Mesh(DB.Fish.get('manta').geo, std({ vertexColors: true, side: T.DoubleSide, roughness: 0.5 })); m.rotation.set(0.25, 0.7, 0); return m; }
       if (key === 'nudibranch' && A.has('fab_seaslug')) { const o = A.object('fab_seaslug'); o.rotation.y = -0.6; return o; }
       return null;
     },
@@ -551,6 +553,11 @@
       const iv = _m.copy(this.gun.matrix).invert(), wv = (this._wv || (this._wv = new T.Matrix4())).copy(this.gun.matrixWorld).invert();
       this.armR.pose(_s.set(0, -0.075, 0.037), _d.set(0, 0.955, -0.295), _c.copy(this.elR).applyMatrix4(iv), DB.Diver.shoulder(1, _a).applyMatrix4(wv));
       const lz = -0.145 - rl * 0.16;
+      // fingers: the index takes up the trigger's slack when aiming and squeezes to fire, and stays off it while loading; the fore hand lets the barrel slide through
+      this.trig = M.damp(this.trig, this.aimK * 0.35, 9, dt); const ru = rl ? M.sat(this.reloadT / 0.9) : 0, slide = Math.sin(2 * Math.PI * ru) ** 2 * 0.55;
+      for (let i = 0; i < 5; i++) { this.oR[i] = i ? 0.05 + 0.05 * Math.sin(this.t * 0.8 + i) : rl * 0.7; this.oL[i] = slide + 0.07 + 0.06 * Math.sin(this.t * 0.7 + i * 0.9); }
+      this.armR.shape('grip', 'pull', this.trig, this.oR); this.armL.shape('grip', 'grip', 0, this.oL);
+      this.rubber(dt, ru);
       this.armL.pose(_s.set(0, 0, lz), _d.set(0, 0, 1), _c.copy(this.elL).applyMatrix4(iv), DB.Diver.shoulder(0, _a).applyMatrix4(wv));
       this.gun.updateMatrixWorld(true);
       this.wristComputer(dt);
@@ -560,6 +567,16 @@
       // --- life
       this.updateTargets(dt, sp); this.updateSchools(dt); this.updateHammers(dt); this.updateSharks(dt); this.updateJellies(dt); this.updateExtras(dt, inp, fw, sp);
       this.prompt = this.canBoard() ? 'board' : '';
+    },
+
+    // the bands snap forward when the shaft goes, tremble, hang and stir in the water, and are drawn out again by the reload
+    rubber(dt, ru) {
+      const [tight, slack] = this.bands, on = this.spear.state === 'loaded'; tight.visible = on; slack.visible = !on; this.shaft.position.z = 0.04;
+      if (on) { this.slackT = 0; return; }
+      const t = (this.slackT += dt), pull = M.smooth(0.42, 0.98, ru), k = Math.max(pull, Math.exp(-t * 26)), free = 1 - pull;
+      slack.scale.set(1 - 0.12 * k, 1 - 0.12 * k, 1 + 1.6 * k);
+      slack.rotation.set(free * (Math.sin(t * 24) * 0.3 * Math.exp(-t * 4.5) + Math.sin(this.t * 1.3) * 0.05 + this.swayY * 0.3), free * (Math.sin(t * 19) * 0.14 * Math.exp(-t * 4) + Math.sin(this.t * 0.9) * 0.04 + this.swayX * 0.4), 0);
+      this.shaft.visible = ru > 0; this.shaft.position.z = 0.04 - (1 - M.smooth(0, 0.42, ru)) * 0.9;      // the shaft slides home first
     },
 
     // the wrist unit sits on whichever side of the forearm faces the mask, and redraws a few times a second
@@ -589,7 +606,7 @@
           if (lk) { const tt = (Math.exp(0.115 * lk.dist) - 1) / (0.115 * 27); aimP.copy(lk.pos).addScaledVector(lk.vel, tt); aimP.y += tt * tt; }
           else aimP.copy(this.camera.position).addScaledVector(fw, 9);
           S.vel.subVectors(aimP, S.pos).normalize().multiplyScalar(27);
-          S.state = 'fly'; S.t = 0; S.fish = null; this.loaded = false; this.kick = 1;
+          S.state = 'fly'; S.t = 0; S.fish = null; this.loaded = false; this.kick = 1; this.trig = 1;
           this.shaft.visible = false; this.flying.visible = true; this.line.mesh.visible = true;
           DB.FX.bubbles(S.pos.x, S.pos.y, S.pos.z, 12, 0.08, 0.02, 0.4); DB.emit('shoot');
         }

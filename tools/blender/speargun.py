@@ -40,11 +40,16 @@ K.sweep(curve([(0, 0.006, -0.022), (0, 0.013, -0.034), (0, 0.011, -0.046), (0, 0
 K.loft([sec(y, w, h, z, 3.4, 24) for y, w, h, z in ((0.945, 0.0170, 0.0175, 0), (0.955, 0.0235, 0.0220, -0.001), (0.985, 0.0262, 0.0240, -0.001), (1.008, 0.0235, 0.0220, 0), (1.020, 0.0170, 0.0165, 0.001))], 'metal')
 for s in (-1, 1): K.box((0.007, 0.052, 0.017), 'metal', (s * 0.0092, 0.985, 0.0265), r=0.003); K.lathe([(0.0125, 0), (0.0125, 0.003), (0.0098, 0.004), (0.0098, 0.001)], 'teal', (s * 0.0250, 0.985, 0.0), (s, 0, 0), 16)
 K.lathe([(0.004, 0), (0.004, 0.0012), (0.001, 0.0016)], 'steel', (0, 1.019, -0.006), (0, 1, 0), 10)
-# two stretched bands a side, bound to a cord wishbone on the shaft
+# two bands a side, each pair bound to a cord wishbone: drawn back to the shaft, and hanging slack from the muzzle after the shot (parts of their own)
+MUZ = np.array([0, 0.985, 0.0]); BT, BS = Kit(), Kit()
 for k, (y1, out, r) in enumerate(((0.44, 0.0, 0.0078), (0.56, 0.0085, 0.0066))):
     for s in (-1, 1):
-        P = curve([(s * 0.022, 0.985, 0.0), (s * (0.036 + out * 0.4), 0.972, 0.002), (s * (0.0345 + out), 0.90, 0.007 + 0.004 * k), (s * (0.027 + out * 0.8), 0.74, 0.017 + 0.003 * k), (s * (0.017 + out * 0.4), y1 + 0.07, 0.0285 + 0.002 * k)], 5); K.sweep(P, np.linspace(r, r * 0.86, len(P)), 'band', n=9)
-        q = P[-1]; d = np.array([-s * 0.0135, -0.066, 0.0005]); K.sweep([q - d * 0.10, q + d * 0.02, q + d * 0.18, q + d * 0.2], [r * 0.95, r * 1.0, r * 0.9, r * 0.3], 'cord', n=9); K.sweep([q + d * 0.18, q + d * 0.6, (0, y1, 0.0335)], 0.0014, 'cord', n=6)
+        P = curve([(s * 0.022, 0.985, 0.0), (s * (0.036 + out * 0.4), 0.972, 0.002), (s * (0.0345 + out), 0.90, 0.007 + 0.004 * k), (s * (0.027 + out * 0.8), 0.74, 0.017 + 0.003 * k), (s * (0.017 + out * 0.4), y1 + 0.07, 0.0285 + 0.002 * k)], 5); BT.sweep(P, np.linspace(r, r * 0.86, len(P)), 'band', n=9)
+        q = P[-1]; d = np.array([-s * 0.0135, -0.066, 0.0005]); BT.sweep([q - d * 0.10, q + d * 0.02, q + d * 0.18, q + d * 0.2], [r * 0.95, r * 1.0, r * 0.9, r * 0.3], 'cord', n=9); BT.sweep([q + d * 0.18, q + d * 0.6, (0, y1, 0.0335)], 0.0014, 'cord', n=6)
+        # slack: short and fat again, curving out and down under its own weight, the pair joined by a loose loop of cord
+        L = (0.200, 0.160)[k]; e = (s * 0.0190, 0.985 - L, -0.030 - 0.010 * k)
+        P = curve([(s * 0.022, 0.985, 0.0), (s * (0.037 + out * 0.5), 0.974, 0.002 + 0.003 * k), (s * (0.046 + out), 0.985 - L * 0.42, 0.006 + 0.010 * k), (s * (0.038 + out), 0.985 - L * 0.78, -0.012 + 0.004 * k), e], 5); BS.sweep(P, np.full(len(P), r * 1.28), 'band', n=9)
+        q, d = P[-1], P[-1] - P[-2]; d /= np.linalg.norm(d); BS.sweep([q - d * 0.006, q + d * 0.001, q + d * 0.011, q + d * 0.0125], [r * 1.32, r * 1.38, r * 1.2, r * 0.4], 'cord', n=9); BS.sweep(curve([q + d * 0.011, q + d * 0.026 + (0, 0, -0.004), (0, q[1] - 0.044, q[2] - 0.022)], 4), 0.0014, 'cord', n=6)
 # reel under the barrel: frame, spool full of line, drag knob, handle
 C = np.array([0, 0.36, -0.054]); K.box((0.011, 0.075, 0.012), "metal", (0, 0.36, -0.0195), r=0.003)
 for s in (-1, 1):
@@ -58,12 +63,13 @@ for x, z0, z1 in ((0.0035, -0.031, -0.0215), (-0.0035, -0.020, -0.0225)): K.swee
 SB = Kit(); s0 = SHAFT; SB.lathe([(0.0030, -0.035), (0.0037, -0.032), (0.0037, 1.228), (0.0050, 1.236), (0.0050, 1.262), (0.0003, 1.312)], 'steel', s0, (0, 1, 0), 10)
 for y in (0.42, 0.54): SB.box((0.0016, 0.020, 0.0075), 'steel', s0 + (0, y + 0.02, 0.0045), r=0.0006, seg=1)
 SB.sweep(np.array([(0, 1.226, 0.0045), (0, 1.19, 0.0105), (0, 1.145, 0.0135), (0, 1.135, 0.0125)]) + s0, [0.0014, 0.0019, 0.0015, 0.0006], 'steel', n=6); SB.lathe([(0.0046, 0), (0.0046, 0.006)], 'orange', s0 + (0, 1.21, 0), (0, 1, 0), 10)
-gun = K.join('gun'); sh = SB.join('shaft'); ns = len(sh.data.polygons)
-tag = sh.data.attributes.new('sh', 'INT', 'FACE'); tag.data.foreach_set('value', [1] * ns); gun.data.attributes.new('sh', 'INT', 'FACE'); only(gun, sh); bpy.ops.object.join(); ob = bpy.context.view_layer.objects.active
+obs = [k.join(n) for k, n in ((K, 'gun'), (SB, 'shaft'), (BT, 'bands'), (BS, 'slack'))]
+for i, o in enumerate(obs): o.data.attributes.new('sh', 'INT', 'FACE').data.foreach_set('value', [i] * len(o.data.polygons))
+only(*obs); bpy.ops.object.join(); ob = bpy.context.view_layer.objects.active
 unwrap(ob, 0.003); diff, nor = bake_self(ob, 1024, 'speargun', samples=6)
 if '--preview' in sys.argv: c = ob.copy(); c.data = ob.data.copy(); bpy.context.scene.collection.objects.link(c); ob.hide_render = True; preview(c, os.path.join(OUT, 'speargun_diff.webp'), sys.argv[-1], [((-1.2, -0.35, 0.5), (0, 0.42, -0.02), 1.35), ((-1, -0.7, 0.35), (0, 0.05, -0.04), 0.36), ((1, 0.2, -0.2), (0, 0.12, -0.05), 0.5), ((-0.7, 0.5, 0.6), (0, 0.9, 0.01), 0.3)]); bpy.data.objects.remove(c); ob.hide_render = False
 v = np.empty(len(ob.data.polygons), np.int32); ob.data.attributes['sh'].data.foreach_get('value', v)
 parts = []
-for name, keep, off in (('gun', v == 0, (0, 0, 0)), ('shaft', v == 1, -SHAFT)):
+for name, keep, off in (('gun', v == 0, (0, 0, 0)), ('shaft', v == 1, -SHAFT), ('bands', v == 2, (0, 0, 0)), ('slack', v == 3, -MUZ)):
     c = ob.copy(); c.data = ob.data.copy(); bpy.context.scene.collection.objects.link(c); bm = bmesh.new(); bm.from_mesh(c.data); bm.faces.ensure_lookup_table(); bmesh.ops.delete(bm, geom=[f for f, k in zip(bm.faces, keep) if not k], context='FACES'); bm.to_mesh(c.data); bm.free(); c.location = off; bpy.context.view_layer.update(); parts.append(part(c, name))
 write('speargun', dict(variants=dict(speargun=dict(parts=parts, mats=[dict(name='speargun', diff=diff, nor=nor, orm=None, metal=False, rough=0.4, metalF=0)]))))

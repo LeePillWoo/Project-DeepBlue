@@ -4,7 +4,7 @@
 
 ### ▶ [지금 플레이하기](https://leepillwoo.github.io/Project-DeepBlue/)
 
-데스크톱 Chrome, 키보드와 마우스 기준입니다. 처음 접속 때 약 42 MB를 받고, 로딩은 10~15초쯤 걸립니다.
+데스크톱 Chrome, 키보드와 마우스 기준입니다. 처음 접속 때 약 47 MB를 받고, 로딩은 10~15초쯤 걸립니다.
 
 | 선상 낚시 | 보트 운전 |
 |---|---|
@@ -103,7 +103,7 @@ tools/                  개발용 — 게임 실행에는 필요 없음
   blender_prep.py         무거운 GLB 데시메이트 (Blender CLI)
   fab/                    Fab 무료 에셋 검색·다운로드 (로그인된 크롬 사용)
   dev/                    헤드리스 검증 하네스, GLB 뷰어, 팩 뷰어
-  blender/                1인칭 팔·잠수하는 몸·작살총을 만드는 Blender 스크립트 (만드는 순서는 안의 README)
+  blender/                1인칭 팔·잠수하는 몸·작살총·보트·산호·만타를 만드는 Blender 스크립트 (만드는 순서는 안의 README)
   build_rig.mjs           위 결과를 assets/rig.js 로 묶기
   build_demo.mjs          claude.ai Artifact 용 데모 페이지(demo/) 생성 — GitHub Pages 에는 필요 없음
 raw/fab, raw/prep       원본·중간 GLB (게임 실행에는 필요 없음, 약 1.2 GB — 지워도 됩니다)
@@ -149,4 +149,4 @@ FBX·.blend 만 있는 에셋은 `blender_prep.py` 가 GLB 로 바꿔 줍니다.
 - **Fab — Standard License 무료 등급**: 범고래·향유고래 — 5puj47980xk / 청게 — Kirene / 갯민숭달팽이 — Nestaeric / 파자마상어 — Nyi Nyi Tun / 백상아리 — Agher / 숭어 — Oliver Cooke, **CC-BY**: 나뭇잎해룡 — JuanG3D
 - **Poly Haven** (CC0): 이끼 바위, 범선, 소품, 해저 텍스처
 - **CC-BY**: 혹등고래 *Free Stylized Whales* — LapaModels (채도를 낮춰 사용) / 유령선의 해골 *Human Skeleton* — Salt Lake Manor
-- 보트·낚싯대·작살총·문어·성게와 나머지 물고기, 고래상어·흰수염고래·귀상어·만타가오리·황새치·GT·돗돔, 모든 효과음은 코드로 생성합니다.
+- 작살총·보트·산호·해초·만타가오리는 직접 쓴 Blender 스크립트로 만들었고, 낚싯대·문어·성게와 나머지 물고기, 고래상어·흰수염고래·귀상어·황새치·GT·돗돔, 모든 효과음은 코드로 생성합니다.

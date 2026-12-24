@@ -403,6 +403,7 @@
         v2.copy(camera.position).addScaledVector(v1, 7);      // what she is looking at
         v3.set(camera.position.x - fx * 2.7 - fz * 1.0, camera.position.y + 0.45 - v1.y * 0.8, camera.position.z - fz * 2.7 + fx * 1.0);
         v3.y = Math.max(v3.y, DB.Ocean.height(v3.x, v3.z) + 0.5);
+        DB.Boat.group.worldToLocal(v3); if (Math.abs(v3.x) < 1.7 && v3.z < 1.35) v3.z = 1.35; DB.Boat.group.localToWorld(v3);      // stays astern of the roof, whose edge would hang into the picture
         shoulderClip(camera.position, v3, dt);
         camera.position.lerp(v3, e); camera.quaternion.slerp(qC.setFromRotationMatrix(m4.lookAt(v3, v2, YAX)), e);
       }

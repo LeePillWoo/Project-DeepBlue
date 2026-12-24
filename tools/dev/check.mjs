@@ -37,6 +37,7 @@ check('the finish is on the dive site', Math.hypot(...Race.COURSES[0].pts.at(-1)
 for (const t of [1, 2, 3]) { const L = Salvage.spots(3, t), d = L.map((m) => World.depth(m.x, m.z)), [a, b] = Salvage.DEPTH[t]; check(`salvage marks, band ${t}`, L.length === 3 && d.every((x) => x > a - 4.1 && x < b + 4.1), d.map((x) => x.toFixed(0) + ' m').join(', ')); }
 // the arms: every packed bone weight sums to one, and each grip closes on its pole: fingers and thumb touch it, none goes through
 ctx.atob = (b) => Buffer.from(b, 'base64').toString('latin1'); ctx.document = ctx.document || {}; vm.runInContext(rd('src/engine/assets.js'), ctx); vm.runInContext(rd('assets/rig.js'), ctx); vm.runInContext(rd('src/game/hands.js'), ctx);
+check('the speargun has its rubbers drawn and slack', ctx.DBA.models.rig_speargun.parts.length === 4);
 check('the rig pack is in the manifest and has what the game asks for', rd('assets/manifest.js').includes('"rig"') && ['rig_bare', 'rig_glove', 'rig_diver', 'rig_speargun'].every((m) => ctx.DBA.models[m] && ctx.DBA.models[m].mats.every((t) => t.diff && t.nor)));
 for (const m of ['rig_bare', 'rig_glove', 'rig_diver']) { const w = DB.Assets.geo(m).attributes.skinWeight.array; let off = 0; for (let i = 0; i < w.length; i += 4) off = Math.max(off, Math.abs(w[i] + w[i + 1] + w[i + 2] + w[i + 3] - 255)); check(`skin weights of ${m} sum to one`, off === 0); }
 for (const [name, o] of Object.entries(DB.Rig.GRIPS)) for (const left of [true, false]) {
@@ -44,5 +45,12 @@ for (const [name, o] of Object.entries(DB.Rig.GRIPS)) for (const left of [true, 
   for (let i = 0; i < 5; i++) { const p = S.F[i][0].clone(); let m = 9; for (let k = 0; k < 3; k++) { const n = S.F[i][k + 1].clone().sub(S.F[i][k]).applyQuaternion(g.rot[`f${i}${k}`]).add(p); for (let t = 0; t <= 4; t++) { const v = p.clone().lerp(n, t / 4).sub(g.C); v.addScaledVector(A, -v.dot(A)); if (k || t > 2) m = Math.min(m, v.length()); } p.copy(n); } d.push((m - o.r) * 1000); }
   const free = o.open ? Object.keys(o.open).map(Number) : [];
   check(`${left ? 'left' : 'right'} hand closes on the ${name}`, d.every((x, i) => x > 3.5 && (free.includes(i) || x < 13)), d.map((x) => x.toFixed(1)).join(' ') + ' mm from bone to surface');
+}
+// procedural fish and the simple far shapes: finite everywhere, and no normal of length zero (one such corner blackens the whole underwater screen)
+{
+  vm.runInContext(rd('src/game/fish.js'), ctx);
+  const sound = (g) => { const p = g.attributes.position.array, n = g.attributes.normal; for (const x of p) if (!Number.isFinite(x)) return false; for (let i = 0; i < n.count; i++) if (!(Math.hypot(n.getX(i), n.getY(i), n.getZ(i)) > 0.01)) return false; return true; };
+  const list = Object.values(DB.Species).filter((s) => s.prof), wrong = list.filter((s) => !sound(DB.Fish.build(s, false)) || !sound(DB.Fish.build(s, true))).map((s) => s.key); check('every built fish has sound geometry', !wrong.length, `${list.length} species ${wrong.join(' ')}`);
+  const tris = Math.max(...list.map((s) => DB.Fish.build(s, false).attributes.position.count / 3)); check('close-up fish stay light', tris < 9000, `${tris} triangles at most`);
 }
 console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);

@@ -20,6 +20,7 @@
     g.setAttribute('position', new T.BufferAttribute(pos, 3));
     g.setAttribute('normal', new T.BufferAttribute(nor, 3));
     g.setAttribute('uv', new T.BufferAttribute(uv, 2));
+    if (p.uv1) g.setAttribute('uv1', new T.BufferAttribute(new Uint16Array(bytes(p.uv1).buffer), 2, true));
     if (p.col) g.setAttribute('color', new T.BufferAttribute(bytes(p.col), 3, true));
     if (p.ji) { g.setAttribute('skinIndex', new T.BufferAttribute(new Uint16Array(bytes(p.ji)), 4)); g.setAttribute('skinWeight', new T.BufferAttribute(bytes(p.jw), 4, true)); }
     const ib = bytes(p.idx);
