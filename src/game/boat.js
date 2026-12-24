@@ -1,33 +1,13 @@
-// Project Deep Blue — boat: procedural sport-fisher, wave-following buoyancy, sun/shadow rig, live fish finder.
+// Project Deep Blue — boat: the sport-fisher (modelled by tools/blender/boat.py), wave-following buoyancy, sun/shadow rig, live fish finder.
 (function () {
   'use strict';
   const DB = window.DB, T = THREE, M = DB.M, G = DB.G;
   const V3 = (x, y, z) => new T.Vector3(x, y, z);
 
-  // hull lines — boat-local: +x starboard, +y up, +z aft. deck sole y=0, design waterline y=-0.72
+  // hull lines — boat-local: +x starboard, +y up, +z aft. deck sole y=0, design waterline y=-0.72. tools/blender/boat.py builds the hull on the same lines
   const WL = -0.72;
   const HB = (z) => 1.55 * (1 - Math.pow(M.sat((-z - 0.6) / 5.0), 2.3));     // half beam at sheer
   const YS = (z) => 0.74 + 0.38 * Math.pow(M.sat((-z + 1) / 6.6), 1.5);       // sheer height
-  const YC = (z) => -0.85 + 0.98 * Math.pow(M.sat((-z - 1.5) / 4.1), 2);      // chine height
-  const HC = (z) => HB(z) * 0.88;                                              // chine half beam
-  const YK = (z) => -1.28 + 1.25 * Math.pow(M.sat((-z - 2.4) / 3.2), 2.2);    // keel
-
-  function grid(rows, uvFn) {
-    const n = rows.length, m = rows[0].length, pos = new Float32Array(n * m * 3), uv = new Float32Array(n * m * 2), idx = [];
-    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
-      const p = rows[i][j], o = i * m + j;
-      pos[o * 3] = p.x; pos[o * 3 + 1] = p.y; pos[o * 3 + 2] = p.z;
-      const t = uvFn ? uvFn(p) : [j / (m - 1), i / (n - 1)];
-      uv[o * 2] = t[0]; uv[o * 2 + 1] = t[1];
-    }
-    for (let i = 0; i < n - 1; i++) for (let j = 0; j < m - 1; j++) { const a = i * m + j, b = a + 1, c = a + m, d = c + 1; idx.push(a, b, c, b, d, c); }
-    const g = new T.BufferGeometry();
-    g.setAttribute('position', new T.BufferAttribute(pos, 3));
-    g.setAttribute('uv', new T.BufferAttribute(uv, 2));
-    g.setIndex(idx); g.computeVertexNormals();
-    return g;
-  }
-  const mirrorX = (g) => { const c = g.clone(); c.scale(-1, 1, 1); c.computeVertexNormals(); return c; };
 
   // ------------------------------------------------------------------ textures
   function teakRailTex() {
@@ -67,6 +47,28 @@
       for (let p = 0; p < 8; p++) c.fillRect(p * pw - 2.5, 0, 5, h);                      // caulking
       c.fillRect(w - 2.5, 0, 2.5, h);
     }, { aniso: 16 });
+  }
+  function dashTex() {      // engine dials, fuel and trim, and a row of lit switches
+    return DB.canvasTex(1024, 350, (c, w, h) => {
+      c.fillStyle = '#0b0d10'; c.fillRect(0, 0, w, h); c.textAlign = 'center';
+      const dial = (x, y, r, label, from, to, step, at, red) => {
+        const g = c.createRadialGradient(x, y - r * 0.4, r * 0.1, x, y, r); g.addColorStop(0, '#20262d'); g.addColorStop(1, '#0a0c0f'); c.beginPath(); c.arc(x, y, r, 0, 7); c.fillStyle = g; c.fill(); c.lineWidth = r * 0.09; c.strokeStyle = '#aab2b9'; c.stroke();
+        const A = (v) => ((v - from) / (to - from)) * 4.5 + 2.46;
+        if (red) { c.beginPath(); c.arc(x, y, r * 0.8, A(red), A(to)); c.lineWidth = r * 0.07; c.strokeStyle = '#e0402c'; c.stroke(); }
+        c.fillStyle = '#eef3f6'; c.strokeStyle = '#eef3f6'; c.font = `600 ${r * 0.21}px Arial`;
+        for (let v = from; v <= to + 1e-6; v += step / 2) { const a = A(v), big = Math.abs(v / step - Math.round(v / step)) < 1e-6, k = big ? 0.74 : 0.8; c.lineWidth = big ? 4 : 2; c.beginPath(); c.moveTo(x + Math.cos(a) * r * k, y + Math.sin(a) * r * k); c.lineTo(x + Math.cos(a) * r * 0.88, y + Math.sin(a) * r * 0.88); c.stroke(); if (big) c.fillText(v, x + Math.cos(a) * r * 0.56, y + Math.sin(a) * r * 0.56 + r * 0.08); }
+        c.font = `600 ${r * 0.17}px Arial`; c.fillStyle = '#9db0bc'; c.fillText(label, x, y + r * 0.52);
+        const a = A(at); c.strokeStyle = '#ff6a3c'; c.lineWidth = r * 0.055; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - Math.cos(a) * r * 0.16, y - Math.sin(a) * r * 0.16); c.lineTo(x + Math.cos(a) * r * 0.74, y + Math.sin(a) * r * 0.74); c.stroke(); c.beginPath(); c.arc(x, y, r * 0.09, 0, 7); c.fillStyle = '#d9dfe3'; c.fill();
+      };
+      dial(140, 128, 104, 'RPM ×100', 0, 40, 10, 7, 34); dial(380, 128, 104, 'RPM ×100', 0, 40, 10, 7.4, 34); dial(580, 92, 68, 'FUEL %', 0, 100, 50, 78); dial(740, 92, 68, 'OIL', 0, 8, 4, 4.6); dial(900, 92, 68, 'VOLT', 10, 16, 3, 13.6);
+      for (let i = 0; i < 11; i++) { const x = 60 + i * 86, y = 276; c.fillStyle = '#1b2026'; c.beginPath(); c.roundRect(x, y - 34, 62, 78, 8); c.fill(); c.fillStyle = [0, 2, 3, 7].includes(i) ? '#5fd38a' : '#3a434b'; c.beginPath(); c.arc(x + 31, y - 16, 7, 0, 7); c.fill(); c.fillStyle = '#c8d0d6'; c.fillRect(x + 16, y + 10, 30, 5); c.fillRect(x + 16, y + 20, 20, 5); }
+    }, { aniso: 8 });
+  }
+  function nameTex() {
+    return DB.canvasTex(1024, 288, (c, w, h) => {
+      c.clearRect(0, 0, w, h); c.textAlign = 'center'; c.fillStyle = '#12305a'; c.font = '800 168px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; c.fillText('딥블루', w / 2, 158);
+      c.fillRect(150, 196, 230, 7); c.fillRect(w - 380, 196, 230, 7); c.font = '700 64px "Malgun Gothic", "Apple SD Gothic Neo", sans-serif'; c.fillText('서귀포', w / 2, 256);
+    }, { aniso: 8 });
   }
   function nonskidTex() {      // subtle diamond grip pattern (used as bump)
     return DB.canvasTex(128, 128, (c, w, h) => {
@@ -214,108 +216,20 @@
       this.env = env;
       Finder.init();
       const mats = (this.mats = this.makeMaterials());
-      const P = { gel: [], hull: [], bottom: [], stripe: [], teak: [], deck: [], steel: [], black: [], glass: [], vinyl: [], rubber: [], alu: [], tank: [], gold: [] };
+      const add = (geo, mat, o = this.group) => { const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = true; o.add(m); return m; };
 
-      // --- hull shell
-      const zs = []; for (let z = 4.0; z > -5.61; z -= 0.4) zs.push(Math.max(z, -5.6));
-      const bottom = [], boot = [], top = [];
-      for (const z of zs) {
-        const hb = HB(z), hc = HC(z), yk = YK(z), yc = YC(z), ys = YS(z);
-        const tp = (s) => V3(hc + (hb - hc) * Math.pow(s, 0.8), yc + (ys - yc) * s, z);
-        bottom.push([V3(0, yk, z), V3(hc * 0.5, M.lerp(yk, yc, 0.5) - 0.035 * hc, z), V3(hc, yc, z)]);
-        boot.push([tp(0), tp(0.1), tp(0.2)]);
-        top.push([tp(0.2), tp(0.45), tp(0.72), tp(1)]);
-      }
-      for (const [rows, key] of [[bottom, 'bottom'], [boot, 'stripe'], [top, 'hull']]) { const g = grid(rows); P[key].push(g, mirrorX(g)); }
-      const zt = 4.0, tr = new T.Shape([new T.Vector2(-HB(zt), YS(zt)), new T.Vector2(HB(zt), YS(zt)), new T.Vector2(HC(zt), YC(zt)), new T.Vector2(0, YK(zt)), new T.Vector2(-HC(zt), YC(zt))]);
-      P.hull.push(G.xf(new T.ShapeGeometry(tr), [0, 0, zt]));
+      // --- hull, house, roof, helm and fittings: one mesh per material, sharing one map of contact shadows (second UVs)
+      const ao = DB.Assets.maps('rig_boat').orm; ao.channel = 1;
+      this.parts = {};
+      DB.Assets.parts('rig_boat').forEach((p, i) => { const m = mats[p.name]; m.aoMap = ao; (this.parts[p.name] = add(DB.Assets.geo('rig_boat', i), m)).name = p.name; });
 
-      // --- cockpit liner: sole, inner walls, transom wall
-      const sole = [], wallS = [], zc = [];
-      for (let z = -1.2; z <= 3.76; z += 0.45) zc.push(Math.min(z, 3.75));
-      for (const z of zc) {
-        const w = HB(z) - 0.2;
-        sole.push([V3(-w, 0, z), V3(w, 0, z)]);
-        wallS.push([V3(w, 0, z), V3(w + 0.012, YS(z) * 0.5, z), V3(w, YS(z) - 0.004, z)]);
-      }
-      P.deck.push(grid(sole, (p) => [p.x / 0.56, p.z / 0.56]));
-      const ws = grid(wallS); P.gel.push(ws, mirrorX(ws));
-      const wt = HB(3.75) - 0.2;
-      P.gel.push(grid([[V3(-wt, 0, 3.75), V3(wt, 0, 3.75)], [V3(-wt, YS(3.75), 3.75), V3(wt, YS(3.75), 3.75)]]));
-      // cove moulding where sole meets walls
-      P.gel.push(G.xf(G.box(wt * 2, 0.03, 0.03), [0, 0.015, 3.735]));
-
-      // --- foredeck + house
-      const fd = [];
-      for (let z = -1.2; z > -5.56; z -= 0.4) { const w = Math.max(HB(z) - 0.03, 0.01), y = YS(z) - 0.012; fd.push([V3(-w, y, z), V3(0, y + 0.05, z), V3(w, y, z)]); }
-      P.gel.push(grid(fd));
-      P.gel.push(G.xf(G.rbox(2.56, 1.3, 3.0, 0.16), [0, YS(-2.7) + 0.62, -2.72]));                      // cabin house
-      P.gel.push(G.xf(G.rbox(2.72, 2.02, 0.09, 0.03), [0, 1.01, -1.2]));                                // helm bulkhead
-      P.glass.push(G.xf(G.rbox(0.64, 1.5, 0.03, 0.012), [-0.12, 0.84, -1.146]));                        // companionway door
-      P.glass.push(G.xf(G.rbox(0.9, 0.4, 0.03, 0.012), [0.78, 1.66, -1.146]));
-      P.glass.push(G.xf(G.rbox(2.3, 0.42, 0.04, 0.015), [0, 1.86, -4.2], [-0.5, 0, 0]));                 // windshield
-      P.glass.push(G.xf(G.rbox(0.03, 0.36, 2.2, 0.012), [1.285, 1.72, -2.7]), G.xf(G.rbox(0.03, 0.36, 2.2, 0.012), [-1.285, 1.72, -2.7]));
-      P.steel.push(G.xf(G.cyl(0.012, 0.012, 0.16, 8), [-0.38, 0.9, -1.12], [0, 0, 0]));                 // door handle
-
-      // --- hardtop, legs, rocket launcher with spare rods, outriggers, antennas
-      P.gel.push(G.xf(G.rbox(2.86, 0.07, 2.5, 0.03), [0, 2.115, -0.18]));
-      for (const sx of [-1, 1]) {
-        P.steel.push(G.tube([V3(sx * 1.3, 2.09, 0.95), V3(sx * 1.36, 1.5, 1.02), V3(sx * 1.44, YS(1.05) + 0.03, 1.05)], 0.024, 10));
-        P.steel.push(G.tube([V3(sx * 1.3, 2.09, 0.2), V3(sx * 1.36, 1.5, 0.3), V3(sx * 1.44, YS(0.4) + 0.03, 0.42)], 0.02, 10));
-        P.alu.push(G.tube([V3(sx * 1.4, 2.16, -0.5), V3(sx * 2.25, 3.7, 0.25), V3(sx * 3.05, 5.2, 1.0)], 0.014, 6));     // outrigger
-        P.alu.push(G.xf(G.cyl(0.004, 0.008, 2.6, 6), [sx * 0.9, 3.45, -1.0], [0.06, 0, sx * -0.03]));                     // whip antenna
-      }
-      P.gel.push(G.xf(G.cyl(0.27, 0.3, 0.2, 24), [0, 2.25, -0.95]));                                    // radar dome
-      for (let i = 0; i < 5; i++) {
-        const x = -1.0 + i * 0.5;
-        P.steel.push(G.xf(G.cyl(0.03, 0.03, 0.3, 12, true), [x, 2.24, 0.98], [0.42, 0, 0]));
-        if (i === 1 || i === 2 || i === 4) {
-          const rod = [G.xf(G.cyl(0.004, 0.011, 1.75, 8), [0, 1.3, 0]), G.xf(G.cyl(0.016, 0.017, 0.52, 10), [0, 0.2, 0])];
-          P.black.push(...rod.map((g) => G.xf(g, [x, 2.14, 0.94], [0.42, 0, 0])));
-          P.gold.push(G.xf(G.xf(G.cyl(0.042, 0.042, 0.075, 16), [0, 0.5, 0.05], [0, 0, Math.PI / 2]), [x, 2.14, 0.94], [0.42, 0, 0]));
-        }
-      }
-
-      // --- helm: dash, wheel, throttles, seat
-      P.gel.push(G.xf(G.rbox(0.98, 0.34, 0.3, 0.04), [0.74, 1.05, -1.0], [0.35, 0, 0]));
-      P.glass.push(G.xf(G.rbox(0.34, 0.2, 0.02, 0.008), [0.56, 1.13, -0.855], [0.35, 0, 0]));
-      const wheel = [G.torus(0.185, 0.013, 8, 28), G.xf(G.cyl(0.035, 0.035, 0.03, 14), [0, 0, 0], [Math.PI / 2, 0, 0])];
-      for (let i = 0; i < 3; i++) wheel.push(G.xf(G.cyl(0.008, 0.008, 0.185, 6), [Math.sin((i * 2 * Math.PI) / 3) * 0.092, Math.cos((i * 2 * Math.PI) / 3) * 0.092, 0], [0, 0, (-i * 2 * Math.PI) / 3]));
-      this.wheel = new T.Mesh(G.merge(wheel), mats.steel);      // its own mesh: it turns with the rudder
-      this.wheel.position.set(0.92, 1.1, -0.79); this.wheel.rotation.set(-0.5, 0, 0); this.wheel.castShadow = true; this.group.add(this.wheel);
-      P.steel.push(G.xf(G.cyl(0.012, 0.012, 0.17, 8), [1.22, 1.2, -0.92], [0.5, 0, 0]), G.xf(G.cyl(0.012, 0.012, 0.17, 8), [1.27, 1.2, -0.92], [0.3, 0, 0]));
-      P.black.push(G.xf(G.sph(0.022, 10, 8), [1.22, 1.275, -0.88]), G.xf(G.sph(0.022, 10, 8), [1.27, 1.28, -0.895]));
-      // leaning post behind the helm (the skipper stands at the wheel)
-      for (const lx of [0.66, 1.16]) P.steel.push(G.xf(G.cyl(0.022, 0.022, 0.92, 10), [lx, 0.46, 0.12]));
-      P.vinyl.push(G.xf(G.rbox(0.62, 0.17, 0.22, 0.06), [0.91, 0.99, 0.12]));
-
-      // --- dive tanks, cooler, cleats, rod holders, swim platform + ladder
-      for (const tx of [-1.02, -0.8]) {
-        P.tank.push(G.xf(G.cyl(0.092, 0.092, 0.56, 20), [tx, 0.3, -0.98]), G.xf(G.sph(0.092, 20, 10), [tx, 0.58, -0.98], null, [1, 0.7, 1]));
-        P.black.push(G.xf(G.cyl(0.03, 0.035, 0.07, 10), [tx, 0.67, -0.98]), G.xf(G.cyl(0.096, 0.096, 0.07, 20), [tx, 0.04, -0.98]), G.xf(G.cyl(0.014, 0.014, 0.1, 8), [tx + 0.04, 0.7, -0.98], [0, 0, 1.57]));
-      }
-      P.black.push(G.xf(G.rbox(0.5, 0.05, 0.05, 0.015), [-0.91, 0.42, -0.87]));
-      P.vinyl.push(G.xf(G.rbox(0.47, 0.4, 0.84, 0.05), [1.03, 0.2, 1.2]), G.xf(G.rbox(0.49, 0.07, 0.86, 0.03), [1.03, 0.435, 1.2]));
-      P.black.push(G.xf(G.box(0.012, 0.07, 0.05), [0.785, 0.39, 0.95]), G.xf(G.box(0.012, 0.07, 0.05), [0.785, 0.39, 1.45]));
-      for (const sx of [-1, 1]) {
-        const cy = YS(3.86) + 0.045;
-        P.steel.push(G.xf(G.cap(0.011, 0.15, 8), [sx * 1.12, cy + 0.045, 3.875], [0, 0, Math.PI / 2]), G.xf(G.cyl(0.011, 0.014, 0.04, 8), [sx * 1.07, cy + 0.02, 3.875]), G.xf(G.cyl(0.011, 0.014, 0.04, 8), [sx * 1.17, cy + 0.02, 3.875]));
-        for (const z of [0.95, 2.25]) {
-          const hy = YS(z) + 0.048, hx = sx * (HB(z) - 0.1);
-          P.steel.push(G.xf(G.torus(0.034, 0.008, 8, 20), [hx, hy, z], [Math.PI / 2, 0, 0]));
-          P.black.push(G.xf(G.cyl(0.03, 0.03, 0.004, 16), [hx, hy - 0.004, z]));
-        }
-      }
-      const plat = G.rbox(2.3, 0.05, 0.56, 0.02); { const a = plat.attributes.uv; for (let i = 0; i < a.count; i++) a.setXY(i, a.getX(i) * 4.1, a.getY(i)); }
-      P.deck.push(G.xf(plat, [0, -0.44, 4.3]));
-      for (const lx of [-0.24, 0.24]) P.steel.push(G.tube([V3(lx, -0.2, 4.56), V3(lx, -0.3, 4.6), V3(lx, -0.8, 4.61), V3(lx, -1.7, 4.61)], 0.016, 8));
-      for (let i = 0; i < 4; i++) P.steel.push(G.xf(G.cyl(0.014, 0.014, 0.48, 8), [0, -0.7 - i * 0.3, 4.61], [0, 0, Math.PI / 2]));
-      // running gear (seen from below)
-      for (const sx of [-1, 1]) {
-        P.steel.push(G.xf(G.cyl(0.02, 0.02, 1.3, 8), [sx * 0.55, -1.22, 2.55], [1.42, 0, 0]));
-        P.gold.push(G.xf(G.cyl(0.19, 0.19, 0.02, 5), [sx * 0.55, -1.32, 3.2], [1.42, 0, 0]));
-        P.steel.push(G.xf(G.box(0.03, 0.42, 0.26), [sx * 0.55, -1.33, 3.62]));
-      }
+      // --- the wheel is its own mesh: it turns with the rudder
+      const wheel = [G.torus(0.185, 0.0135, 10, 36), G.xf(G.cyl(0.036, 0.042, 0.034, 18), [0, 0, 0], [Math.PI / 2, 0, 0]), G.xf(G.sph(0.017, 12, 8), [0.13, 0.131, 0.03])];
+      for (let i = 0; i < 3; i++) { const a = (i * 2 * Math.PI) / 3, s = Math.sin(a), c = Math.cos(a); for (const d of [-0.009, 0.009]) wheel.push(G.xf(G.cyl(0.0055, 0.0075, 0.17, 8), [s * 0.1 + c * d, c * 0.1 - s * d, 0], [0, 0, -a])); }
+      this.wheel = add(G.merge(wheel), mats.chrome); this.wheel.position.set(0.92, 1.1, -0.79); this.wheel.rotation.set(-0.5, 0, 0);
+      // instrument faces, and her name on the transom
+      const dash = add(new T.PlaneGeometry(0.585, 0.2), new T.MeshStandardMaterial({ map: dashTex(), emissive: 0xffffff, emissiveIntensity: 0.25, roughness: 0.25 })); dash.material.emissiveMap = dash.material.map; dash.position.set(0.62, 1.1885, -0.9566); dash.rotation.x = -0.4556; dash.castShadow = false;
+      const name = add(new T.PlaneGeometry(1.5, 0.42), new T.MeshStandardMaterial({ map: nameTex(), alphaTest: 0.4, roughness: 0.3 })); name.position.set(-0.42, 0.3, 4.004); name.castShadow = false;
 
       // --- teak cap rail (single U-shaped sweep)
       const rail = [], R = 0.32, xr = HB(3.5) - 0.1, zr = 3.875, yr = YS(3.6) + 0.021;
@@ -325,19 +239,7 @@
       for (let z = 3.3; z >= -5.38; z -= 0.31) rail.push(V3(HB(z) - 0.1, YS(z) + 0.021, z));
       const railGeo = G.sweep(rail, G.rrect(0.236, 0.052, 0.022, 3));
       const ruv = railGeo.attributes.uv; for (let i = 0; i < ruv.count; i++) ruv.setX(i, ruv.getX(i) / 1.6);
-      P.teak.push(railGeo);
-      // rub rail
-      const rub = []; for (let z = 4.0; z >= -5.5; z -= 0.3) rub.push(V3(HB(z) + 0.012, YS(z) - 0.07, z));
-      const rubGeo = G.sweep(rub, G.rrect(0.035, 0.05, 0.015, 2)); P.rubber.push(rubGeo, mirrorX(rubGeo));
-
-      const add = (key, mat, cast = true, recv = true) => {
-        if (!P[key].length) return null;
-        const m = new T.Mesh(G.merge(P[key]), mat);
-        m.castShadow = cast; m.receiveShadow = recv; this.group.add(m); return m;
-      };
-      add('gel', mats.gel); add('hull', mats.hull); add('bottom', mats.bottom); add('stripe', mats.stripe); add('teak', mats.teak); add('deck', mats.deck);
-      add('steel', mats.steel); add('black', mats.black); add('glass', mats.glass); add('vinyl', mats.vinyl); add('rubber', mats.rubber);
-      add('alu', mats.alu); add('tank', mats.tank); add('gold', mats.gold);
+      add(railGeo, mats.teak);
 
       this.buildFinder(mats);
       this.dress(scene);
@@ -356,14 +258,18 @@
     },
 
     makeMaterials() {
-      const teak = teakRailTex(), deck = teakDeckTex(), ns = nonskidTex();
-      ns.repeat.set(1, 1);
+      const teak = teakRailTex(), deck = teakDeckTex(), ns = nonskidTex();      // the modelled parts carry UVs in metres
+      deck.repeat.set(1 / 0.56, 1 / 0.56); ns.repeat.set(8, 8);
       const ph = (o) => new T.MeshPhysicalMaterial(o), st = (o) => new T.MeshStandardMaterial(o);
       return {
         gel: ph({ color: 0xf1f0ea, roughness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.2, side: T.DoubleSide }),
         hull: ph({ color: 0xf3f2ee, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1, side: T.DoubleSide }),
         bottom: st({ color: 0x0b2038, roughness: 0.75, side: T.DoubleSide }),
         stripe: ph({ color: 0x0a1c33, roughness: 0.25, clearcoat: 0.6, side: T.DoubleSide }),
+        skid: st({ color: 0xdcdcd6, roughness: 0.85, bumpMap: ns, bumpScale: 0.6 }),
+        chrome: st({ color: 0xe2e6e9, metalness: 1, roughness: 0.13 }),      // what is not part of the modelled boat (no contact-shadow UVs)
+        lamp: st({ color: 0xfff4d6, emissive: 0xfff0c8, emissiveIntensity: 0.25, roughness: 0.3 }),
+        port: st({ color: 0xb01818, emissive: 0xff2a1a, emissiveIntensity: 0.35, roughness: 0.2 }), starboard: st({ color: 0x149048, emissive: 0x20ff80, emissiveIntensity: 0.3, roughness: 0.2 }),
         teak: ph({ map: teak, color: 0xffffff, roughness: 0.38, clearcoat: 0.85, clearcoatRoughness: 0.12 }),
         deck: st({ map: deck, color: 0xffffff, roughness: 0.78, side: T.DoubleSide }),
         steel: st({ color: 0xe2e6e9, metalness: 1, roughness: 0.13 }),
@@ -391,7 +297,7 @@
       blk.push(G.xf(G.cyl(0.05, 0.056, 0.022, 20), [0, -0.312, -0.02]));
       stl.push(G.xf(G.box(0.05, 0.007, 0.002), [-0.025, -0.096, 0.0315]));
       const body = new T.Mesh(G.merge(blk), new T.MeshStandardMaterial({ color: 0x0d0e10, roughness: 0.5 }));
-      const logo = new T.Mesh(G.merge(stl), mats.steel);
+      const logo = new T.Mesh(G.merge(stl), mats.chrome);
       const scr = new T.Mesh(new T.PlaneGeometry(0.262, 0.164), mats.screen); scr.position.set(-0.025, 0.012, 0.0318);
       body.castShadow = true; body.receiveShadow = true; scr.receiveShadow = false;
       u.add(body, logo, scr);
@@ -410,7 +316,7 @@
       put('life_jacket', 'center', [1.03, 0.56, 1.18], [-Math.PI / 2, 0, 0.12]);
       put('plastic_crate_02', 'base', [0.98, 0, 2.12], [0, 0.2, 0]);
       put('plastic_thermos', 'base', [1.05, 0.03, 2.08], [0, 1.1, 0]);
-      put('fishermans_hat', 'base', [0.91, 1.075, 0.12], [0, 0.7, 0]);
+      put('fishermans_hat', 'base', [0.91, 1.014, 0.1], [0, 0.7, 0]);
       put('fish_knife', 'center', [0.62, YS(3.875) + 0.062, 3.87], [Math.PI / 2, 0, 1.25]);
       const b = (this.buoy = A.object('ocean_buoy', 'base'));
       b.userData.home = V3(-34, 0, 27); b.rotation.order = 'YXZ';
@@ -454,7 +360,8 @@
       this.throttle = M.damp(this.throttle, th, th === 0 ? 1.8 : 2.6, dt);
       this.rudder = M.damp(this.rudder, st, 4.5, dt);
       const u = this.u;
-      const aT = this.throttle * (this.throttle > 0 ? 7.0 : 3.2) * (this.air > 0.12 ? 0.2 : 1);      // the props bite air when the hull leaves the water
+      const push = 7.0 * (1 + 0.08 * DB.Voyage.lvl('engine')) * (ctl && ctl.boost ? 1.55 : 1);
+      const aT = this.throttle * (this.throttle > 0 ? push : 3.2) * (this.air > 0.12 ? 0.2 : 1);      // the props bite air when the hull leaves the water
       // coasting (engines cut, waiting to anchor): the hull squats and drags hard, and the swell must not keep her surfing
       const aD = ctl ? -(0.2 * u + 0.022 * u * Math.abs(u)) : -(0.9 * u + 0.04 * u * Math.abs(u));
       this.u += (aT + aD - 9.81 * this.slopeFwd * (ctl ? 0.7 : 0.1)) * dt;      // under power she slows climbing a face and surfs down the back

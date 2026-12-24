@@ -1,0 +1,13 @@
+<!-- the first-person hands on their own, without loading the game: open the file. ?glove for the diver's, ?gun / ?crank / ?rod for one grip larger, ?rest for the open hand -->
+<!DOCTYPE html><meta charset="utf-8"><title>handview</title><style>body{margin:0;background:#33424f}</style><body>
+<script src="../../lib/three.min.js"></script><script src="../../src/engine/core.js"></script><script src="../../src/engine/assets.js"></script><script src="../../assets/rig.js"></script><script src="../../src/game/hands.js"></script>
+<script>
+const T = THREE, DB = window.DB, qs = location.search, glove = qs.includes('glove'), W = innerWidth, H = innerHeight, r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); document.body.append(r.domElement); r.autoClear = false; r.toneMapping = T.ACESFilmicToneMapping;
+const s = new T.Scene(); s.background = new T.Color(0x55697a); s.add(new T.HemisphereLight(0xcfe4ff, 0x4a4038, 1.6)); const sun = new T.DirectionalLight(0xfff0dc, 2.6); sun.position.set(-1, 2, 1.4); s.add(sun);
+const model = glove ? 'rig_glove' : 'rig_bare', mats = { model, mat: DB.Assets.stdMaterial(model, 0, { roughness: 0.52 }) }, V = (x, y, z) => new T.Vector3(x, y, z), dark = new T.MeshStandardMaterial({ color: 0x15171a, roughness: 0.6 });
+const G = DB.Rig.GRIPS || {}, t0 = performance.now(), L = new DB.Rig.Arm(true, glove ? G.barrel || 0.0185 : G.rod || 0.0172, mats), R = new DB.Rig.Arm(false, glove ? G.trigger || 0.021 : G.crank || 0.0125, mats); window.ms = performance.now() - t0;
+L.pose(V(0, 0, 0), V(0, -1, 0), V(-0.25, -0.35, 0.35)); R.pose(V(0.2, 0, 0), V(0, 1, 0), V(0.4, -0.3, 0.4)); s.add(L.group, R.group);
+for (const [x, a] of [[0, L], [0.2, R]]) { const q = a.r, m = new T.Mesh(new T.CylinderGeometry(q, q, x && !glove ? 0.05 : 0.3, 24), dark); m.position.x = x; s.add(m); }
+const views = [[0, 0.25, 0.45], [-0.4, 0.15, 0.1], [0.35, 0.1, -0.35], [0.1, 0.1, -0.45]];
+DB.Assets.ready().then(() => { r.clear(); views.forEach((v, i) => { const c = new T.PerspectiveCamera(36, W / H, 0.01, 9); c.position.set(0.1 + v[0], v[1], v[2]); c.lookAt(0.1, 0, 0); const x = (i % 2) * W / 2, y = (i < 2 ? 1 : 0) * H / 2; r.setViewport(x, y, W / 2, H / 2); r.setScissor(x, y, W / 2, H / 2); r.setScissorTest(true); r.render(s, c); }); window.deg = [L, R].map((a) => a.S.bones.slice(4).map((n, i) => Math.round(2 * Math.acos(Math.min(1, Math.abs(a.bones[4 + i].quaternion.w))) * 57.3)).join(' ') + ' roll ' + a.roll.toFixed(2)); window.done = true; });
+</script></body>

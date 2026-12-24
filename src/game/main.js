@@ -7,10 +7,11 @@
   const G = (DB.Game = {
     state: 'boot', time: 0, look: { yaw: 2.498, pitch: -0.17, dYaw: 0, dPitch: 0 }, under: false, trans: null, paused: false, noLock: false, flash: 0, wet: 0, damage: 0, fade: 1, chaseT: 0, fovT: 62, ms: 16, msAcc: 0, msN: 0,
     drive: false, dK: 0, dCam: { yaw: 0, pitch: 0.15, h: 0, idle: 0 }, shake: 0, ctl: { throttle: 0, steer: 0 }, danger: 0,
+    thirdDive: false, dvK: 0, dvClip: 1,      // the same for the dive
     third: false, tK: 0,      // third-person view while fishing (V), and how far the camera has moved out to it
   });
   let renderer, scene, camera, last = 0;
-  const qH = new T.Quaternion(), qT = new T.Quaternion(), qL = new T.Quaternion(), qC = new T.Quaternion(), eu = new T.Euler(0, 0, 0, 'YXZ'), YAX = new T.Vector3(0, 1, 0), v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), m4 = new T.Matrix4();
+  const qD = new T.Quaternion(), qH = new T.Quaternion(), qT = new T.Quaternion(), qL = new T.Quaternion(), qC = new T.Quaternion(), eu = new T.Euler(0, 0, 0, 'YXZ'), YAX = new T.Vector3(0, 1, 0), v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), m4 = new T.Matrix4();
   const TODS = ['day', 'golden', 'morning'];
   const NOINPUT = { down: () => false, pressed: () => false, mouse: () => false, mouseDown: () => false, mouseUp: () => false };
 
@@ -49,7 +50,7 @@
     await step(0.5, '섬과 다른 배들 띄우는 중…', () => { DB.Sea.init(scene); DB.Boat.colliders = DB.Sea.colliders; DB.Crew.init(); DB.Weather.init(scene); });
     await step(0.58, '낚시 장비 준비 중…', () => { DB.Fishing.init(scene, camera); for (const k of ['marlin', 'sailfish', 'tuna', 'mahi', 'amberjack', 'seabream', 'grouper']) DB.Fish.get(k); });
     await step(0.68, '산호초와 난파선 배치 중…', () => DB.Reef.init(scene));
-    await step(0.8, '수중 생물 풀어놓는 중…', () => { DB.Dive.init(scene, camera); DB.Wild.init(scene); DB.Events.init(scene); });
+    await step(0.8, '수중 생물 풀어놓는 중…', () => { DB.Dive.init(scene, camera); DB.Wild.init(scene); DB.Events.init(scene); DB.Voyage.init(); DB.Race.init(scene); DB.Salvage.init(); });
     await step(0.87, '텍스처 디코딩 중…', () => DB.Assets.ready());
     await step(0.9, '도감 사진 촬영 중…', () => { DB.Dex.init(renderer); UI.stat(); });
     Input.init(canvas);
@@ -58,25 +59,27 @@
     // warm up both worlds behind the loading screen so the first dive / first fish doesn't hitch
     await step(0.94, '셰이더 컴파일 중…', async () => {
       camera.position.set(4, -8, 6); camera.quaternion.setFromEuler(eu.set(-0.2, 2, 0)); camera.updateMatrixWorld();
-      setUnder(true); DB.Dive.rig.visible = true; tick(0.016); render(); await paint();
-      setUnder(false); DB.Dive.rig.visible = false; tick(0.016); render();
+      setUnder(true); DB.Dive.rig.visible = DB.Diver.group.visible = true; tick(0.016); render(); await paint();
+      setUnder(false); DB.Dive.rig.visible = DB.Diver.group.visible = false; tick(0.016); render();
     });
     await step(1, '준비 완료');
     G.state = 'title'; UI.setMode('title'); DB.Fishing.setActive(false); UI.loaded();
     document.getElementById('start').addEventListener('click', () => start(false));
     document.getElementById('pause').addEventListener('click', () => { DB.Audio.init(); Input.lock(); });
     canvas.addEventListener('click', () => { if ((G.state === 'boat' || G.state === 'dive') && !Input.locked && !G.noLock) Input.lock(); });
+    document.getElementById('logBody').addEventListener('click', (e) => { const b = e.target.closest('[data-gear]'); if (b) DB.Voyage.buy(+b.dataset.gear); });
     Input.onLock = (locked) => {
       if (G.noLock) return;
       const playing = G.state === 'boat' || G.state === 'dive';
       G.paused = playing && !locked; UI.pause(G.paused); DB.Audio.suspend(G.paused);
-      if (G.paused) DB.Dex.close();
+      if (G.paused) { DB.Dex.close(); DB.Voyage.close(); }
     };
     document.addEventListener('visibilitychange', () => { if (document.hidden) DB.Audio.suspend(true); else if (!G.paused) DB.Audio.suspend(false); });
     last = performance.now();
     requestAnimationFrame(frame);
     if (P.has('autostart') || P.has('selftest')) start(true);
-    if (P.has('selftest')) selftest().catch((e) => { console.error(e); DB.selftestResult = [{ name: 'selftest crashed', ok: false, info: String((e && e.stack) || e) }]; });
+    if (P.get('selftest') === 'voyage') { const res = [], saved = JSON.stringify(UI.log); voyageTest((name, ok, info) => { res.push({ name, ok, info }); console.log(`[selftest] ${ok ? 'PASS' : 'FAIL'} ${name} — ${info}`); }).catch((e) => res.push({ name: 'crashed', ok: false, info: String(e.stack || e) })).then(() => { UI.log = JSON.parse(saved); UI.save(); DB.Voyage.init(); DB.Race.reset(); DB.selftestResult = res; }); }
+    else if (P.has('selftest')) selftest().catch((e) => { console.error(e); DB.selftestResult = [{ name: 'selftest crashed', ok: false, info: String((e && e.stack) || e) }]; });
   }
 
   function start(noLock) {
@@ -86,7 +89,9 @@
     if (!noLock) Input.lock();
     G.state = 'boat'; G.fade = 1; UI.setMode('boat'); DB.Fishing.setActive(true);
     G.look.yaw = 2.498; G.look.pitch = -0.17;
-    UI.toast('좌클릭을 길게 눌렀다 놓아 캐스팅 · E 로 보트를 몰아 섬과 다른 배를 찾아가 보세요', '', 6);
+    const V = DB.Voyage;
+    if (V.granted) UI.toast(`지금까지의 기록을 인정받아 ${V.granted.toLocaleString()} 코인으로 시작합니다`, 'good', 7);
+    UI.toast(V.step() === 1 ? '물고기를 낚아 어창을 채우고, 배송 레이스로 넘긴 뒤, 받은 좌표로 잠수하세요 (Q 항해 수첩)' : V.step() === 2 ? '배송할 물고기가 모였습니다. E로 보트를 몰아 출발 게이트로 가세요' : '인양 좌표가 남아 있습니다. REEF에서 F로 잠수하세요', '', 7);
   }
 
   function setUnder(on) {
@@ -111,6 +116,7 @@
       G.drive = true; F.setActive(false); B.setMode('drive'); DB.Crew.setPost('helm'); UI.setMode('drive'); DB.Audio.play('engineStart');
       G.dCam.yaw = 0; G.dCam.pitch = 0.15; G.dCam.h = B.heading; G.dCam.idle = 0;
     } else {
+      DB.Race.abort('anchor');
       G.drive = false; B.setMode('anchor'); DB.Crew.setPost('deck'); UI.setMode('boat'); F.setActive(true);
       G.look.yaw = 2.498; G.look.pitch = -0.17;
       if (B.mode === 'coast') UI.toast('엔진을 끄고 닻을 내리는 중…', '', 2.5);
@@ -131,19 +137,25 @@
     UI.prompt(''); UI.hint(''); F.setActive(false);      // put the rod down before going over the side
   }
   function enterWater(chase) {
-    G.state = 'dive'; setUnder(true); DB.Dive.enter({ chase });
+    G.state = 'dive'; setUnder(true); DB.Dive.enter({ chase }); DB.Salvage.enter();
     G.look.yaw = G.look.yaw + DB.Boat.heading; G.look.pitch = -0.55;
     G.flash = 1; UI.setMode('dive'); DB.Audio.setScene('dive'); DB.Audio.play('dive');
     DB.Ocean.addRipple(DB.Dive.pos.x, DB.Dive.pos.z, 2);
     UI.toast(chase ? '놓친 대어를 추적하세요 — 지쳐 있을 때 작살로 마무리!' : '천천히 다가가면 물고기가 달아나지 않습니다 — 조준원이 초록색이면 발사', chase ? 'good' : '', 5);
   }
   function leaveWater(reason) {
-    const n = DB.Dive.bag.length;
-    DB.Dive.leave(); G.state = 'boat'; setUnder(false); DB.FX.clear();
+    const bag = DB.Dive.bag, n = bag.length, S = DB.Salvage, up = S.raisedNow, tier = S.tier;
+    DB.Dive.leave(); S.leave(); G.state = 'boat'; setUnder(false); DB.FX.clear();
     G.look.yaw = 2.498; G.look.pitch = -0.2; G.wet = 1; G.flash = 0.8; G.fade = reason === 'blackout' ? 1 : 0;
     UI.setMode('boat'); DB.Audio.setScene('boat'); DB.Audio.play('surface');
     if (reason === 'blackout') { UI.dropCatches(n); UI.toast(n ? `산소 고갈 — 구조되었지만 이번 다이빙의 수확 ${n}개를 잃었습니다` : '산소 고갈 — 가까스로 구조되었습니다', 'bad', 6); }
-    else UI.toast(n ? `다이빙 종료 — 수확 ${n}` : '다이빙 종료', n ? 'good' : '', 4);
+    else {
+      UI.toast(n ? `다이빙을 마쳤습니다. 수확 ${n}개를 어창에 넣었습니다` : '다이빙 종료', n ? 'good' : '', 4);
+      let over = 0; for (const r of bag) if (DB.Voyage.stow(r.key, r.kg, UI.value(r))) over++;
+      if (over) UI.toast(`어창이 가득 차 값이 낮은 ${over}개를 놓아주었습니다`, 'warn', 4);
+    }
+    S.raisedNow = 0;
+    if (up) { const pay = DB.Voyage.lap(tier); DB.Audio.play('record', { delay: 0.6 }); UI.toast(`한 바퀴 완주! 인양 ${up}개, 보너스 ${pay} 코인. Q를 눌러 장비를 올리세요`, 'good', 8); }
   }
 
   // ------------------------------------------------------------------ events → ui / audio
@@ -173,7 +185,13 @@
       else if (rec.method === 'hand') { A.play(rec.key === 'treasure' ? 'treasure' : 'pickup'); UI.toast(rec.map ? `지도의 보물을 파냈습니다! (${pts})` : rec.key === 'treasure' ? `해적의 보물상자를 열었습니다! (${pts})` : `${sp.name} ${rec.key === 'octopus' ? '포획' : '채집'}  ${rec.kg.toFixed(2)} kg (${pts})`, 'good', 3.6); }
       else {
         A.play(info.record ? 'record' : 'catch');
-        if (rec.method === 'rod') { UI.showCard(rec, info); DB.Crew.cheer(7); DB.Sea.excite(14); }
+        if (rec.method === 'rod') {
+          UI.showCard(rec, info); DB.Crew.cheer(7); DB.Sea.excite(14);
+          const V = DB.Voyage, out = V.stow(rec.key, rec.kg, info.pts);
+          if (out) UI.toast(`어창이 가득 차 값이 가장 낮은 ${name(out.key)}을(를) 놓아주었습니다`, 'warn', 4);
+          else if (V.d.hold.length === 3) UI.toast('배송할 만큼 모였습니다. E로 출발 게이트에 가거나 더 채우세요', 'good', 5);
+          if (rec.key === V.want()) UI.toast(`지금 두 배로 사는 ${sp.name}입니다`, 'good', 5);
+        }
         else UI.toast(`${rec.method === 'chase' ? '추적 성공! ' : ''}${sp.name} ${rec.L.toFixed(2)} m · ${rec.kg.toFixed(1)} kg  (${pts})`, 'good', 4.5);
       }
       if (info.first && rec.method !== 'rod') { UI.toast(`새로운 종 — 도감에 등록: ${sp.name}  (Tab)`, 'good', 5); if (rec.method !== 'watch') A.play('discover', { delay: 0.7 }); }
@@ -226,6 +244,18 @@
       else if (k === 'kraken:robbed') { UI.bonus(-1000); UI.toast('보트가 버티지 못했습니다 — 크라켄이 전리품을 쓸어 가며 가라앉습니다 (−1,000점)', 'bad', 7); }
       else if (k === 'kraken:end') { UI.cross(G.state === 'dive'); if (G.state === 'boat' && !G.drive) DB.Fishing.setActive(true); }
     });
+    // the delivery race
+    on('race', (d) => {
+      if (d.phase === 'start') { const n = DB.Voyage.d.hold.length; A.play('horn', { d: 30 }); UI.toast(n ? `출발! ${DB.Race.COURSES[d.c].name}, 어창 ${n}개, ${DB.Voyage.worth().toLocaleString()} 코인어치` : `출발! ${DB.Race.COURSES[d.c].name} — 빈 어창이라 상금만 걸려 있습니다`, 'good', 4); }
+      else if (d.phase === 'gate') { A.play(d.ok ? 'pickup' : 'lost'); if (!d.ok) UI.toast('게이트를 놓쳤습니다 (+3초)', 'warn', 2); else if (d.center) UI.toast('한가운데 통과! 부스트 충전', 'good', 1.4); }
+      else if (d.phase === 'wrongway') UI.toast('게이트를 반대쪽에서 지나야 출발합니다', 'warn', 3);
+      else if (d.phase === 'abort') UI.toast(d.why === 'away' ? '코스를 벗어나 레이스를 그만두었습니다. 어창은 그대로입니다' : '레이스를 그만두었습니다. 어창은 그대로입니다', 'warn', 4);
+      else if (d.phase === 'finish') { A.play('record'); UI.showRace(d); G.raceCard = 9; }
+    });
+    on('salvage', (d) => {
+      if (d.phase === 'fill') A.play('exhale');
+      else { A.play('treasure'); UI.toast(`부품 ${d.parts}개를 올려 보냈습니다. ${d.left ? `남은 좌표 ${d.left}곳` : '보트로 돌아가면 한 바퀴가 끝납니다'}`, 'good', 5); }
+    });
     // weather
     on('weather', (s) => {
       if (s === 'build') UI.toast('수평선에서 먹구름이 몰려옵니다 — 폭풍이 다가옵니다', 'warn', 6);
@@ -249,7 +279,7 @@
     // under way
     on('slam', (k) => { A.play('slam', { s: Math.min(k, 1.3) }); G.shake = Math.max(G.shake, k); if (G.drive) G.wet = Math.max(G.wet, 0.35 + k * 0.4); });
     on('bowSplash', (k) => { A.play('spray', { s: k }); G.shake = Math.max(G.shake, k * 0.35); });
-    on('bump', (k) => { A.play('bump'); G.shake = Math.max(G.shake, 0.5 + k); UI.toast('충돌! 속도를 줄이세요', 'warn', 2); });
+    on('bump', (k) => { if (DB.Race.on) DB.Race.spoil = Math.min(DB.Race.spoil + 0.05, 0.25); A.play('bump'); G.shake = Math.max(G.shake, 0.5 + k); UI.toast(DB.Race.on ? '충돌! 어창의 값이 5% 깎였습니다' : '충돌! 속도를 줄이세요', 'warn', 2); });
     on('anchor', () => { if (G.state === 'boat') { A.play('anchor'); UI.toast(DB.Sea.inReef(DB.Boat.group.position.x, DB.Boat.group.position.z) ? '닻을 내렸습니다 — 다이빙 포인트입니다 (F)' : '닻을 내렸습니다', '', 3); } });
     on('landmark', (text) => { A.play('discover'); UI.toast(text, 'good', 6); });
     on('freeMouse', () => UI.toast('이 화면은 마우스 고정을 지원하지 않아 커서로 조작합니다 — 좌우 끝에 커서를 두면 계속 돌고, Esc 로 일시정지', '', 7));
@@ -275,7 +305,7 @@
     const F = DB.Fishing;
     _ev.camera = camera; _ev.boat = DB.Boat; _ev.under = G.under; _ev.drive = G.drive;
     _ev.inp = (Input.locked || G.noLock) && G.state === 'boat' && !G.trans ? Input : NOINPUT;
-    _ev.playing = (G.state === 'boat' || G.state === 'dive') && !G.trans; _ev.calm = F.state === 'idle' || F.state === 'wait' || F.state === 'charge' || F.state === 'cast';
+    _ev.playing = (G.state === 'boat' || G.state === 'dive') && !G.trans; _ev.calm = !DB.Race.on && (F.state === 'idle' || F.state === 'wait' || F.state === 'charge' || F.state === 'cast');
     return _ev;
   }
 
@@ -291,6 +321,25 @@
     pos.y = Math.max(pos.y, DB.Ocean.height(pos.x, pos.z) + 0.9);
     if (sh > 0.01) { pos.x += (Math.random() - 0.5) * sh * 0.22; pos.y += (Math.random() - 0.5) * sh * 0.3; pos.z += (Math.random() - 0.5) * sh * 0.22; }
     quat.setFromRotationMatrix(m4.lookAt(pos, v2, YAX));
+  }
+
+  // third-person view under water: the camera falls in behind and above her, kept out of the seabed, the rocks and the surface; aiming brings it back to her eyes
+  function diveCam(dt, zoom) {
+    const D = DB.Dive, want = G.thirdDive && !zoom ? 1 : 0; G.dvK = M.clamp(G.dvK + (want ? dt : -dt) / 0.35, 0, 1);
+    if (DB.debug.view) { D.third = true; return; }
+    const k = G.dvK * G.dvK * (3 - 2 * G.dvK); if (k === 0) { D.third = false; G.dvClip = 1; return; }
+    const e = D.eye.position, off = v1.set(0.72, 0.12, 2.9).applyQuaternion(D.eye.quaternion); off.y += 0.1;
+    let free = 1;
+    for (let i = 1; i <= 8 && free === 1; i++) {
+      const t = i / 8, x = e.x + off.x * t, y = e.y + off.y * t, z = e.z + off.z * t;
+      if (y < DB.World.height(x, z) + 0.3 || y > DB.Ocean.height(x, z) - 0.25) free = (i - 1) / 8;
+      else for (const c of DB.Reef.colliders) if ((c.x - x) ** 2 + (c.y - y) ** 2 + (c.z - z) ** 2 < (c.r + 0.2) ** 2) { free = (i - 1) / 8; break; }
+    }
+    G.dvClip = M.damp(G.dvClip, free, free < G.dvClip ? 14 : 2.5, dt);
+    D.third = k * G.dvClip > 0.3;      // too close behind her head to show it
+    camera.position.copy(e).addScaledVector(off, k * G.dvClip);
+    v2.set(0, 0, -11).applyQuaternion(D.eye.quaternion).add(e); camera.quaternion.slerp(qD.setFromRotationMatrix(m4.lookAt(camera.position, v2, YAX)), k);
+    camera.updateMatrixWorld();
   }
 
   // ------------------------------------------------------------------ simulation step
@@ -314,6 +363,9 @@
     // helm
     const ctl = G.ctl; ctl.throttle = ctl.steer = 0;
     if (G.drive && playing) { ctl.throttle = (Input.down('KeyW') ? 1 : 0) - (Input.down('KeyS') ? 1 : 0); ctl.steer = (Input.down('KeyA') ? 1 : 0) - (Input.down('KeyD') ? 1 : 0); }
+    DB.Race.update(dt, { drive: G.drive, under: G.under, boostKey: G.drive && playing && Input.down('ShiftLeft') });
+    ctl.boost = DB.Race.boosting;
+    if (G.raceCard > 0) { G.raceCard -= dt; if (G.raceCard <= 0 || (playing && (Input.mouseDown(0) || Input.pressed('KeyE')))) { G.raceCard = 0; UI.hideCard(); } }
     B.update(dt, ctl);
     DB.Sea.update(dt, camera);
     G.dK = M.clamp(G.dK + (G.drive ? dt : -dt) / 0.9, 0, 1);
@@ -351,6 +403,7 @@
         v2.copy(camera.position).addScaledVector(v1, 7);      // what she is looking at
         v3.set(camera.position.x - fx * 2.7 - fz * 1.0, camera.position.y + 0.45 - v1.y * 0.8, camera.position.z - fz * 2.7 + fx * 1.0);
         v3.y = Math.max(v3.y, DB.Ocean.height(v3.x, v3.z) + 0.5);
+        DB.Boat.group.worldToLocal(v3); if (Math.abs(v3.x) < 1.7 && v3.z < 1.35) v3.z = 1.35; DB.Boat.group.localToWorld(v3);      // stays astern of the roof, whose edge would hang into the picture
         shoulderClip(camera.position, v3, dt);
         camera.position.lerp(v3, e); camera.quaternion.slerp(qC.setFromRotationMatrix(m4.lookAt(v3, v2, YAX)), e);
       }
@@ -377,6 +430,8 @@
       camera.position.copy(D.pos);
       camera.quaternion.setFromEuler(eu.set(look.pitch, look.yaw, M.clamp(-look.dYaw * 0.04, -0.12, 0.12)));
       zoom = Input.mouse(2);
+      D.eye.position.copy(camera.position); D.eye.quaternion.copy(camera.quaternion);
+      if (Input.pressed('KeyV')) { G.thirdDive = !G.thirdDive; UI.toast(G.thirdDive ? '3인칭 시점 — V 로 돌아가기' : '1인칭 시점', '', 2); }
       // F boards from anywhere: quick at the ladder, a longer ascent-and-swim fade elsewhere
       if (Input.pressed('KeyF') && !G.trans && D.blackout === 0) G.trans = { kind: 'out', t: 0, dur: D.prompt === 'board' ? 0.45 : 1.2 };
     }
@@ -389,7 +444,8 @@
     DB.Wild.update(dt, camera, G.under, (G.state === 'boat' || G.state === 'dive') && !G.trans);
     DB.Events.update(dt, evCtx());
     if (G.state === 'boat') F.update(dt, G.trans || G.drive || G.dK > 0 ? NOINPUT : Input, look);
-    if (G.state === 'dive') D.update(dt, G.trans ? NOINPUT : Input, look);
+    if (G.state === 'dive') { D.update(dt, G.trans ? NOINPUT : Input, look); if (G.state === 'dive') DB.Salvage.update(dt, G.trans ? NOINPUT : Input); }
+    if (G.state === 'dive') diveCam(dt, zoom);
     // the skipper is the player: seen at the wheel, in the third-person view, and whenever a debug view looks at the boat from outside
     const out = G.tK > 0.02 || !!DB.debug.view;
     F.showArms(!out);
@@ -398,7 +454,7 @@
     DB.FX.update(dt, camera, G.under);
     // camera optics
     const sp = Math.abs(B.u);
-    G.fovT = zoom ? (G.under ? 46 : 30) : 62 + (G.under && D.sprint ? 5 : 0) + G.dK * M.sat(sp / 14) * 13;
+    G.fovT = zoom ? (G.under ? 46 : 30) : 62 + (G.under && D.sprint ? 5 : 0) + G.dK * (M.sat(sp / 14) * 13 + (DB.Race.boosting ? 8 : 0));
     const fov = M.damp(camera.fov, G.fovT, 9, dt);
     if (Math.abs(fov - camera.fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
     const Wx = DB.Weather; Wx.update(dt, camera, G.under, (G.state === 'boat' || G.state === 'dive') && !G.trans && dt > 0);
@@ -421,14 +477,14 @@
     // hud
     const bp = B.group.position;
     if (G.state === 'boat') {
-      if (G.drive) UI.drive(B, B.air > 0.25 ? '점프!' : '');
+      if (G.drive) UI.drive(B, B.air > 0.25 ? '점프! 부스트 충전' : '', DB.Race);
       else UI.fishing(F, dt, DB.Events.name === 'kraken' ? '<kbd>좌클릭</kbd>조명탄 발사 — 몸을 젖히는 촉수를 내려치기 전에 맞히세요' : G.chaseT > 0 && F.escaped ? `<kbd>F</kbd>다이빙해서 놓친 대어 추적! (${Math.ceil(G.chaseT)}초)` : B.mode === 'coast' ? '닻을 내리는 중…' : '', DB.Sea.inReef(bp.x, bp.z));
       UI.map({ mode: G.drive ? 'drive' : 'boat', cx: bp.x, cz: bp.z, rot: G.dK > 0.5 ? G.dCam.h + G.dCam.yaw : B.heading + look.yaw, range: G.dK > 0.5 ? 320 : 160, dt });
     } else if (G.state === 'dive') {
       UI.dive(D, camera, innerWidth, innerHeight);
       UI.map({ mode: 'dive', cx: D.pos.x, cz: D.pos.z, rot: look.yaw, range: 60, dt });
     }
-    UI.eventPin(G.state === 'boat' || G.state === 'dive' ? DB.Events.pin : null, camera, innerWidth, innerHeight);
+    UI.eventPin(G.state === 'boat' ? DB.Race.pin || DB.Events.pin : G.state === 'dive' ? DB.Salvage.pin || DB.Events.pin : null, camera, innerWidth, innerHeight);
     // audio
     const f = F.fish, boat = G.state === 'boat', buoy = B.buoy ? Math.hypot(B.buoy.position.x - bp.x, B.buoy.position.z - bp.z) : 1e9, Sea = DB.Sea;
     const dOf = (id) => { const p = Sea.pois.find((q) => q.id === id); return p && p.boat ? Math.hypot(p.boat.x - bp.x, p.boat.z - bp.z) : 1e9; };
@@ -452,7 +508,14 @@
     const raw = (now - last) / 1000; last = now;
     // the field guide freezes the world while it is open (Tab toggles, arrows scroll)
     const Dex = DB.Dex, inGame = (G.state === 'boat' || G.state === 'dive') && !G.paused;
-    if (inGame && !G.trans && Input.pressed('Tab') && !UI.cardOn) DB.Audio.play(Dex.toggle() ? 'dexOpen' : 'dexClose');
+    if (inGame && !G.trans && Input.pressed('Tab') && !UI.cardOn && !DB.Voyage.isOpen) DB.Audio.play(Dex.toggle() ? 'dexOpen' : 'dexClose');
+    const Log = DB.Voyage;
+    if (inGame && !G.trans && Input.pressed('KeyQ') && !UI.cardOn && !Dex.isOpen) DB.Audio.play(Log.toggle() ? 'dexOpen' : 'dexClose');
+    if (Log.isOpen) {
+      for (let i = 0; i < 4; i++) if (Input.pressed('Digit' + (i + 1))) Log.buy(i);
+      if (Input.pressed('Escape') || !inGame) Log.close();
+      Input.endFrame(); render(); return;
+    }
     if (Dex.isOpen) {
       if (Input.pressed('ArrowDown') || Input.pressed('PageDown')) Dex.scroll(320); else if (Input.pressed('ArrowUp') || Input.pressed('PageUp')) Dex.scroll(-320);
       if (Input.pressed('Escape')) Dex.close();
@@ -491,6 +554,7 @@
   // ?selftest — the cast, the bite, the fight and the rod work, the spear, the boat under power, the animals, a storm, every sound
   async function selftest() {
     DB.Weather.auto = false; DB.Events.auto = false;      // fair weather and a quiet sea for the checks: the storm and the events have their own, below
+    const saved = JSON.stringify(UI.log);
     const F = DB.Fishing, B = DB.Boat, D = DB.Dive, res = [], check = (name, ok, info) => { res.push({ name, ok, info }); console.log(`[selftest] ${ok ? 'PASS' : 'FAIL'} ${name} — ${info}`); };
     const fight = (policy, maxT, setup) => {
       if (F.fish) F.endFight('lost'); F.state = 'idle'; UI.hideCard();
@@ -614,6 +678,17 @@
     }
     check('spear with aim assist hits a crossing fish at 6 m', hit, hit ? 'hit' : `no hit (lock ${D.lock && D.lock.name})`);
     for (const t of D.targets) t.pos.copy(t.home);
+    // --- her own body: seen when she looks down, kicking; V puts the camera behind her with both arms still on the gun
+    {
+      const W = DB.Diver, on = (b) => { const p = b.getWorldPosition(v1).project(camera); return p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1; };
+      const hold = (n, p) => { for (let i = 0; i < n; i++) { D.pos.set(6, -6, 6); D.vel.set(0, 0, 0); G.look.yaw = 0; G.look.pitch = p; tick(1 / 60); } };
+      hold(90, -1.25); const legs = on(W.b.shinL) && on(W.b.shinR), headless = W.head.every((m) => !m.visible); let lo = 9, hi = -9;
+      for (let i = 0; i < 90; i++) { hold(1, -1.25); const a = W.b.thighL.quaternion.x; lo = Math.min(lo, a); hi = Math.max(hi, a); }
+      G.thirdDive = true; hold(60, -0.1); const back = camera.position.distanceTo(D.pos), seen = on(W.b.chest) && W.head.every((m) => m.visible), slip = Math.max(D.armL.slip, D.armR.slip);
+      G.thirdDive = false; hold(60, -0.1); const home = camera.position.distanceTo(D.pos);
+      check('the diver: legs in view when looking down, a kick, and the view from behind', legs && headless && hi - lo > 0.1 && back > 1.2 && seen && slip < 0.12 && home < 0.05,
+        `legs ${legs}, kick ${((hi - lo) * 115).toFixed(0)}°, camera ${back.toFixed(1)} m back, shoulders ${(slip * 100).toFixed(0)} cm short of the gun, back in first person ${home.toFixed(3)} m`);
+    }
 
     // --- danger: the mask edges redden as a shark closes, and clear again
     const sh = D.sharks[0], hold = (n, fn) => { for (let i = 0; i < n; i++) { D.pos.set(6, -6, 6); D.vel.set(0, 0, 0); D.o2 = 1; fn(); tick(1 / 60); } };
@@ -736,8 +811,48 @@
       UI.dropCatches(UI.session.length); UI.bonus(score0 - UI.log.score);      // leave the player's score as it was
       DB.Events.auto = !P.has('noevents');
     }
+    await voyageTest(check);
+    UI.log = JSON.parse(saved); UI.session.length = 0; DB.Voyage.init(); DB.Race.reset(); UI.stat(); UI.save(); UI.hideCard(); G.raceCard = 0;
     DB.Weather.auto = !P.has('noweather');
     DB.selftestResult = res;
+  }
+
+  // ?selftest=voyage runs only this part: one whole round, by autopilot — fish into the hold, each course at the helm, a salvage dive, an upgrade
+  async function voyageTest(check) {
+    const V = DB.Voyage, R = DB.Race, S = DB.Salvage, B = DB.Boat, D = DB.Dive, F = DB.Fishing, key = DB.debug.key, tod = [];
+    DB.Weather.auto = false; DB.Events.auto = false; if (F.fish) F.endFight('lost'); F.state = 'idle';
+    UI.log.voy = undefined; V.init(); V.d.coins = 0; V.d.gear.engine = 2; R.reset();
+    const load = () => { V.d.hold.length = 0; for (let i = 0; i < 3; i++) DB.emit('catch', { key: 'tuna', L: 1.2, kg: 36, method: 'rod' }); UI.hideCard(); };
+    load(); const worth = V.worth(); check('voyage: fish go into the hold at their value', V.d.hold.length === 3 && worth > 500 && V.step() === 2, `3 fish, ${worth} coins, step ${V.step()}`);
+    let fin = null, start = 0; DB.on('race', (d) => { if (d.phase === 'start') start++; if (d.phase === 'finish') fin = d; });
+    setDrive(true);
+    for (let c = 0; c < 3; c++) {
+      load(); V.d.marks.length = 0; fin = null; const g0 = R.COURSES[c].gates[0]; start = 0;
+      DB.debug.tp(g0.x - g0.dx * 45, g0.z - g0.dz * 45, Math.atan2(-g0.dx, -g0.dz)); B.u = 8; const coins = V.d.coins;
+      key('KeyW', true); let t = 0;
+      while (!fin && t < 200) {      // steer for the gate ahead, early for the one after it
+        const L = R.COURSES[c].gates, a = R.on ? L[R.gate] : g0, n = R.on ? L[Math.min(R.gate + 1, L.length - 1)] : L[1], p = B.group.position, d = Math.hypot(a.x - p.x, a.z - p.z), k = M.sat(1 - d / 34) * 0.5;
+        const want = Math.atan2(-(M.lerp(a.x, n.x, k) - p.x), -(M.lerp(a.z, n.z, k) - p.z)), e = M.wrapPi(want - B.heading) - B.yawRate * 0.5;
+        key('KeyA', e > 0.05); key('KeyD', e < -0.05); if (Math.abs(e) < 0.2) key('ShiftLeft', true); else key('ShiftLeft', false);
+        tick(1 / 30); t += 1 / 30; if (Math.round(t * 30) % 240 === 0) await paint();
+      }
+      for (const k of ['KeyW', 'KeyA', 'KeyD', 'ShiftLeft']) key(k, false);
+      tod.push(fin ? fin.time.toFixed(1) : '-');
+      check(`race ${c + 1}: the course can be run and pays for the hold`, !!fin && start === 1 && fin.clean >= fin.gates - 1 && fin.grade <= 2 && V.d.coins > coins && V.d.hold.length === 0 && V.d.marks.length === fin.marks && fin.marks > 0, fin ? `${fin.time.toFixed(1)} s (par ${R.COURSES[c].par.join('/')}), ${fin.clean}/${fin.gates} gates, +${fin.coins}, ${fin.marks} marks` : `not finished: gate ${R.gate}`);
+      UI.hideCard(); G.raceCard = 0;
+    }
+    setDrive(false); for (let i = 0; i < 1200 && B.mode !== 'anchor'; i++) tick(1 / 30);
+    check('the finish leaves the boat on the dive site', DB.Sea.inReef(B.group.position.x, B.group.position.z), `${Math.hypot(B.group.position.x, B.group.position.z).toFixed(0)} m from the marker`);
+    for (const tier of [1, 2, 3]) { const L = S.spots(3, tier), [a, b] = S.DEPTH[tier]; check(`salvage marks, depth band ${tier}`, L.length === 3 && L.every((m) => { const d = DB.World.depth(m.x, m.z); return d >= a - 4 && d <= b + 4; }), L.map((m) => DB.World.depth(m.x, m.z).toFixed(0) + ' m').join(', ')); }
+    DB.debug.tp(0, 0, 0); for (let i = 0; i < 30; i++) tick(1 / 30);
+    V.d.marks = S.spots(2, 1); const parts = V.d.parts, laps = V.d.laps; enterWater(null); for (let i = 0; i < 20; i++) tick(1 / 30);
+    for (let q = 0; q < 2; q++) { const s = S.list.find((x) => x.st === 'down'); for (let i = 0; i < 140 && s.st === 'down'; i++) { D.pos.copy(s.pos); D.pos.y += 1.6; D.vel.set(0, 0, 0); D.pick = null; key('KeyE', true); tick(1 / 30); } key('KeyE', false); }
+    const o2 = D.o2; for (let i = 0; i < 60; i++) tick(1 / 30); const rising = S.list.some((s) => s.st === 'up' && s.v > 1); leaveWater('board');
+    check('salvage: two bags filled from the tank, parts kept, the round closes', V.d.parts === parts + 2 && V.d.marks.length === 0 && V.d.laps === laps + 1 && o2 < 0.95 && rising, `parts ${parts} → ${V.d.parts}, air left ${(o2 * 100).toFixed(0)}%, round ${V.d.laps}`);
+    V.d.coins = 700; V.d.parts = 1; const okBuy = V.upgrade(2), noBuy = V.upgrade(2); check('gear: bought when it can be paid for, refused when not', okBuy && !noBuy && V.lvl('tank') === 1 && V.d.coins === 100 && V.d.parts === 0, `tank ${V.lvl('tank')}, ${V.d.coins} coins left`);
+    // saves: the format before the voyage, a round trip, and a damaged one
+    const was = { best: { marlin: { n: 3, L: 3.1, kg: 283, by: { rod: 3 } } }, count: 3, score: 5200 }, a = V.migrate(was), b = V.migrate({ voy: JSON.parse(JSON.stringify(V.d)) }), z = V.migrate({ voy: { coins: 'x', gear: { reel: 99 }, hold: [null, { key: 'nope', v: 1 }], marks: 'no', races: null } });
+    check('saves: old, current and damaged logs all load', a.coins === 520 && a.hold.length === 0 && JSON.stringify(b) === JSON.stringify(V.d) && z.gear.reel === 3 && z.hold.length === 0 && z.coins === 0, `old log starts with ${a.coins} coins`);
   }
 
   boot().catch((e) => { console.error(e); UI.error('초기화 중 오류가 발생했습니다:<br><code>' + (e && e.message ? e.message : e) + '</code>'); });

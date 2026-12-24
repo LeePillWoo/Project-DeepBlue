@@ -9,10 +9,18 @@
  "src/game/boat.js",
  "src/game/fish.js",
  "src/engine/fx.js",
+ "src/game/hands.js",
  "src/game/fishing.js",
  "src/world/reef.js",
+ "src/game/diver.js",
  "src/game/dive.js",
+ "src/game/wild.js",
+ "src/game/events.js",
  "src/world/sea.js",
+ "src/game/voyage.js",
+ "src/game/race.js",
+ "src/game/salvage.js",
+ "src/world/weather.js",
  "src/game/crew.js",
  "src/engine/audio.js",
  "src/game/dex.js",
@@ -22,5 +30,7 @@
  "assets/reef.js",
  "assets/fab.js",
  "assets/sea.js",
- "assets/chars.js"
+ "assets/life.js",
+ "assets/chars.js",
+ "assets/rig.js"
 ]

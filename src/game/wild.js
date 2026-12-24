@@ -35,7 +35,7 @@
         const f = DB.Fish.get(g.key), sp = DB.Species[g.key];
         const grp = Object.assign({}, g, { sp, list: [] });
         g.animals.forEach(([L, right, ahead], i) => {
-          const uw = DB.UW.material({ map: f.tex, vertexColors: f.col, swim: true, swimV: sp.swimV, silver: g.silver, side: T.DoubleSide });
+          const uw = DB.UW.material({ map: f.tex, normalMap: f.nor, normalFlip: f.up ? 1 : -1, vertexColors: f.col, swim: true, swimV: sp.swimV, silver: g.silver, side: T.DoubleSide });
           const surf = DB.Fish.surfaceMaterial(g.key);
           const mesh = new T.Mesh(f.geo, uw); mesh.scale.setScalar(L); mesh.rotation.order = 'YZX'; mesh.frustumCulled = false; mesh.visible = false; scene.add(mesh);
           grp.list.push({ mesh, uw, surf, L, right, ahead, phase: i * 2.1, bt: i * 2.7, k: 0, pos: V3(), y: -g.depth, pitch: 0 });

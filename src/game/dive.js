@@ -98,35 +98,33 @@
 
     init(scene, camera) {
       this.scene = scene; this.camera = camera;
-      const UW = DB.UW, A = DB.Assets, fleece = A.texSet('knitted_fleece');
-      const rig = (this.rig = new T.Group()); rig.visible = false; camera.add(rig);
+      const UW = DB.UW, A = DB.Assets;
+      const eye = (this.eye = new T.Group()); scene.add(eye);      // where she looks from: the camera is there too, except in the third-person view
+      const rig = (this.rig = new T.Group()); rig.visible = false; eye.add(rig); DB.Diver.init(scene);
       const gun = (this.gun = new T.Group()); rig.add(gun);
-      // --- speargun (gun space: barrel along -Z, origin at the top of the grip)
-      const P = [], rot = (g, x, y, z) => G.xf(g, null, [x, y, z]);
-      P.push(G.tint(G.xf(G.cyl(0.0165, 0.0165, 1.02, 14), [0, 0, -0.47], [Math.PI / 2, 0, 0]), 0x101113));
-      P.push(G.tint(G.xf(G.cyl(0.0245, 0.022, 0.06, 14), [0, 0, -0.99], [Math.PI / 2, 0, 0]), 0x1b1c20));
-      P.push(G.tint(G.xf(G.box(0.007, 0.007, 1.0), [0, 0.0195, -0.47]), 0x25272b));
-      P.push(G.tint(G.xf(G.rbox(0.037, 0.125, 0.05, 0.013, 2), [0, -0.072, 0.036], [-0.3, 0, 0]), 0x141518));
-      P.push(G.tint(G.xf(G.torus(0.027, 0.004, 6, 14, Math.PI), [0, -0.022, -0.02], [0, Math.PI / 2, Math.PI]), 0x1b1c20));
-      P.push(G.tint(G.xf(G.box(0.006, 0.03, 0.009), [0, -0.034, -0.016], [0.35, 0, 0]), 0x9aa0a6));
-      P.push(G.tint(G.xf(G.rbox(0.05, 0.058, 0.04, 0.013, 2), [0, -0.004, 0.09]), 0x18191c));
-      P.push(G.tint(G.xf(G.cyl(0.03, 0.03, 0.03, 16), [0, -0.05, -0.3], [0, 0, Math.PI / 2]), 0x202226));
-      P.push(G.tint(G.xf(G.cyl(0.022, 0.022, 0.032, 14), [0, -0.05, -0.3], [0, 0, Math.PI / 2]), 0xd9dcc8));
-      for (const sx of [-1, 1]) P.push(G.tint(G.tube([V3(sx * 0.026, 0.002, -0.985), V3(sx * 0.03, 0.012, -0.8), V3(sx * 0.024, 0.026, -0.55), V3(sx * 0.006, 0.031, -0.41)], 0.0085, 7), 0x8a5f1c));
-      const body = new T.Mesh(G.merge(P), UW.material({ vertexColors: true, normalMap: fleece.normalMap, normalFlip: -1, uv: 2 }));
-      body.frustumCulled = false; gun.add(body);
+      // --- speargun (gun space: barrel along -Z, origin at the top of the grip; built by tools/blender/speargun.py)
+      const gt = A.maps('rig_speargun'), gunMat = UW.material({ map: gt.map, normalMap: gt.normalMap, normalFlip: -1, emis: 0.12, gloss: 0.55 });
+      const body = new T.Mesh(A.geo('rig_speargun', 0), gunMat); body.frustumCulled = false; gun.add(body);
+      // the rubbers: drawn back to the shaft, or hanging slack from the muzzle once it has flown
+      this.bands = [2, 3].map((i) => { const m = new T.Mesh(A.geo('rig_speargun', i), gunMat); m.frustumCulled = false; if (i === 3) m.position.set(0, 0, -0.985); gun.add(m); return m; }); this.slackT = 9;
       // shaft (detaches when fired)
-      const sh = [G.tint(G.xf(G.cyl(0.0037, 0.0037, 1.3, 8), [0, 0, -0.61], [Math.PI / 2, 0, 0]), 0xd0d4d8), G.tint(G.xf(G.cyl(0.0, 0.0075, 0.055, 8), [0, 0, -1.285], [Math.PI / 2, 0, 0]), 0xe0e4e8),
-        G.tint(G.xf(G.box(0.002, 0.013, 0.07), [0, 0.008, -1.2], [0.14, 0, 0]), 0xc0c4c8)];
-      this.shaftGeo = G.merge(sh);
-      const shaftMat = UW.material({ vertexColors: true, silver: 0.6 });
-      this.shaft = new T.Mesh(this.shaftGeo, shaftMat); this.shaft.position.set(0, 0.029, 0.04); this.shaft.frustumCulled = false; gun.add(this.shaft);
-      this.flying = new T.Mesh(this.shaftGeo, shaftMat); this.flying.visible = false; this.flying.frustumCulled = false; scene.add(this.flying);
+      this.shaftGeo = A.geo('rig_speargun', 1);
+      this.shaft = new T.Mesh(this.shaftGeo, gunMat); this.shaft.position.set(0, 0.029, 0.04); this.shaft.frustumCulled = false; gun.add(this.shaft);
+      this.flying = new T.Mesh(this.shaftGeo, gunMat); this.flying.visible = false; this.flying.frustumCulled = false; scene.add(this.flying);
       this.line = new DB.Line(14, 0.004, new T.Vector3(0.9, 1.0, 1.0), 0.8); this.line.mesh.visible = false; scene.add(this.line.mesh);
-      // arms in black neoprene
-      const am = { glove: UW.material({ vertexColors: true, normalMap: fleece.normalMap, normalFlip: -1, uv: 3 }), sleeve: UW.material({ color: 0x0d0e11, normalMap: fleece.normalMap, normalFlip: -1, uv: 6 }) };
-      this.armR = new DB.Rig.Arm(false, 0.021, am); this.armL = new DB.Rig.Arm(true, 0.0185, am);
-      for (const a of [this.armR, this.armL]) { a.hand.frustumCulled = a.fore.frustumCulled = false; gun.add(a.group); }
+      const am = DB.Rig.armMaterials(true);
+      this.armR = new DB.Rig.Arm(false, DB.Rig.GRIPS.trigger, am); this.armL = new DB.Rig.Arm(true, DB.Rig.GRIPS.barrel, am);
+      this.armR.learn('pull', Object.assign({}, DB.Rig.GRIPS.trigger, { open: { 0: [24, 62, 40] } })); this.trig = 0; this.oR = [0, 0, 0, 0, 0]; this.oL = [0, 0, 0, 0, 0];
+      gun.add(this.armR.group, this.armL.group);
+      // dive computer on the left wrist: depth, time and air, read off the arm rather than the HUD
+      {
+        const cv = document.createElement('canvas'); cv.width = 128; cv.height = 96; const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
+        const g = new T.Group(), cs = [G.tint(G.rbox(0.05, 0.015, 0.041, 0.006, 2), 0x15191e), G.tint(G.xf(G.torus(0.0305, 0.0052, 8, 30), [-0.0305, 0, 0], [0, 0, 0], [1, 1, 1]), 0x101418), G.tint(G.xf(G.cyl(0.0035, 0.0035, 0.008, 10), [0.0, 0.0, 0.023], [Math.PI / 2, 0, 0]), 0x3f9d9b)];
+        const body = new T.Mesh(G.merge([cs[0], cs[2]]), UW.material({ vertexColors: true })), scr = new T.Mesh(new T.PlaneGeometry(0.041, 0.031).rotateX(-Math.PI / 2).translate(0, 0.0079, 0), UW.material({ map: tex, emis: 0.9 }));
+        const band = new T.Mesh(G.merge([G.tint(G.xf(G.torus(0.034, 0.0042, 8, 34), null, [Math.PI / 2, 0, 0], [0.77, 0.95, 2.2]), 0x101418)]), UW.material({ vertexColors: true }));
+        for (const m of [body, scr, band]) m.frustumCulled = false;
+        g.add(body, scr); this.wrist = { cv, tex, g, t: 0 }; band.position.y = 0.046; this.armL.fore.add(band, g);
+      }
       this.elR = V3(0.46, -0.6, 0.12); this.elL = V3(-0.3, -0.66, -0.02);
       this.kick = 0; this.reloadT = 0; this.swayX = 0; this.swayY = 0;
 
@@ -137,7 +135,7 @@
     // ---------------------------------------------------------------- creatures
     makeFish(key, L) {
       const f = DB.Fish.get(key), sp = DB.Species[key];
-      const mat = DB.UW.material({ map: f.tex, vertexColors: f.col, swim: !sp.wing, swimV: sp.swimV, wing: sp.wing, silver: SILVER[key] || 0.5, side: T.DoubleSide });
+      const mat = DB.UW.material({ map: f.tex, normalMap: f.nor, normalFlip: f.up ? 1 : -1, vertexColors: f.col, swim: !sp.wing, swimV: sp.swimV, wing: sp.wing, silver: SILVER[key] || 0.5, side: T.DoubleSide });
       const mesh = new T.Mesh(f.geo, mat); mesh.scale.setScalar(L); mesh.rotation.order = 'YZX'; mesh.frustumCulled = false;
       return mesh;
     },
@@ -460,7 +458,6 @@
       if (key === 'starfish' && A.has('fab_starfish')) { const o = A.object('fab_starfish'); o.rotation.x = 0.8; return o; }
       if (key === 'treasure' && A.has('fab_chest')) { const o = A.object('fab_chest'); o.rotation.y = 2.3; return o; }
       if (key === 'crab' && A.has('fab_crab')) { const o = A.object('fab_crab'); o.rotation.y = 0.5; return o; }
-      if (key === 'manta') { const m = new T.Mesh(DB.Fish.get('manta').geo, std({ vertexColors: true, side: T.DoubleSide, roughness: 0.5 })); m.rotation.set(0.25, 0.7, 0); return m; }
       if (key === 'nudibranch' && A.has('fab_seaslug')) { const o = A.object('fab_seaslug'); o.rotation.y = -0.6; return o; }
       return null;
     },
@@ -477,7 +474,7 @@
     // ---------------------------------------------------------------- enter / leave
     enter(opts = {}) {
       const B = DB.Boat;
-      this.active = true; this.rig.visible = true; this.o2 = 1; this.bag = []; this.blackout = 0; this.hurt = 0; this.t = 0; this.breathT = 1.5; this.marker = null;
+      this.active = true; this.rig.visible = DB.Diver.group.visible = true; this.o2 = 1; this.bag = []; this.blackout = 0; this.hurt = 0; this.t = 0; this.breathT = 1.5; this.marker = null; this.maxDepth = 40 + 4 * DB.Voyage.lvl('tank');
       this.pos.set(-2.7, 0, 2.4).applyMatrix4(B.group.matrixWorld); this.pos.y = -1.4; this.vel.set(0, -1.6, 0);
       this.spear.state = 'loaded'; this.shaft.visible = true; this.flying.visible = false; this.line.mesh.visible = false; this.loaded = true;
       // everyone back to their posts
@@ -491,7 +488,7 @@
       if (opts.chase) this.spawnEscapee(opts.chase);
       DB.FX.clear(); DB.FX.bubbles(this.pos.x, this.pos.y + 0.6, this.pos.z, 170, 1.6, 0.05, 1.2);
     },
-    leave() { this.active = false; this.rig.visible = false; this.flying.visible = false; this.line.mesh.visible = false; DB.UW.torch.uTorch.value.x = 0; this.torch = false; },
+    leave() { this.active = false; this.rig.visible = DB.Diver.group.visible = false; this.flying.visible = false; this.line.mesh.visible = false; DB.UW.torch.uTorch.value.x = 0; this.torch = false; },
 
     // the fish that just broke the line: tired, trailing the leader, slowly making for open water
     spawnEscapee(e) {
@@ -514,10 +511,10 @@
       const ctl = this.blackout > 0 ? 0 : 1;
       const f = (inp.down('KeyW') ? 1 : 0) - (inp.down('KeyS') ? 1 : 0), s = (inp.down('KeyD') ? 1 : 0) - (inp.down('KeyA') ? 1 : 0), u = (inp.down('Space') ? 1 : 0) - (inp.down('KeyC') ? 1 : 0);      // not Ctrl: Ctrl+W would close the tab mid-dive
       this.sprint = inp.down('ShiftLeft') && (f || s || u) && ctl;
-      const acc = (this.sprint ? 6.2 : 3.4) * ctl;
+      const fins = 1 + 0.1 * DB.Voyage.lvl('spear'), acc = (this.sprint ? 6.2 : 3.4) * fins * ctl;
       V.x += (fw.x * f + rt.x * s) * acc * dt; V.y += (fw.y * f + u * 0.9) * acc * dt; V.z += (fw.z * f + rt.z * s) * acc * dt;
       const drag = Math.exp(-1.7 * dt); V.multiplyScalar(drag);
-      const vmax = this.sprint ? 3.3 : 1.9, sp = V.length(); if (sp > vmax) V.multiplyScalar(vmax / sp);
+      const vmax = (this.sprint ? 3.3 : 1.9) * fins, sp = V.length(); if (sp > vmax) V.multiplyScalar(vmax / sp);
       V.y += Math.sin(this.t * 1.55) * 0.02 * dt + (this.blackout > 0 ? 0.5 * dt : 0);
       // current pushes back toward the reef when straying off the site (the reef is centred on the world origin; the boat may lie anywhere over it)
       const far = Math.hypot(P.x, P.z);
@@ -531,7 +528,7 @@
       this.depth = Math.max(-P.y, 0);
       if (this.depth > this.maxDepth) this.warn = 'deep';
       // --- air
-      const use = 0.00165 * (1 + this.depth / 10) * (this.sprint ? 2.1 : 1) * (this.hurt > 0 ? 1.6 : 1) * (this.depth > this.maxDepth ? 2.2 : 1);
+      const use = (0.00165 / (1 + [0, 0.35, 0.7, 1][DB.Voyage.lvl('tank')])) * (1 + this.depth / 10) * (this.sprint ? 2.1 : 1) * (this.hurt > 0 ? 1.6 : 1) * (this.depth > this.maxDepth ? 2.2 : 1);
       this.o2 = Math.max(this.o2 - use * dt, 0); this.hurt = Math.max(this.hurt - dt, 0);
       this.breathT -= dt * (this.sprint ? 1.7 : 1) * (this.o2 < 0.2 ? 1.5 : 1);
       if (this.breathT <= 0 && this.blackout === 0) {
@@ -548,20 +545,52 @@
       const rl = this.spear.state === 'reload' ? Math.sin(Math.PI * M.sat(this.reloadT / 0.9)) : 0, aim = inp.mouse(2) ? 1 : 0;
       this.aimK = M.damp(this.aimK || 0, aim, 10, dt);
       const bob = Math.sin(this.t * 1.55) * 0.006;
-      this.gun.position.set(0.19 - this.aimK * 0.07 + this.swayX * 0.05, -0.2 + this.aimK * 0.04 + bob - rl * 0.1 + this.swayY * 0.04, -0.4 + this.kick * 0.09 - this.aimK * 0.03);
+      const tp = this.third ? 1 : 0;      // seen from behind, the gun is held in where both arms really reach it
+      this.gun.position.set(0.165 - tp * 0.065 - this.aimK * 0.06 + this.swayX * 0.05, -0.175 - tp * 0.05 + this.aimK * 0.045 + bob - rl * 0.1 + this.swayY * 0.04, -0.47 + tp * 0.16 + this.kick * 0.09 - this.aimK * 0.03);
       this.gun.rotation.set(0.075 - this.aimK * 0.02 + this.kick * 0.12 - rl * 0.5 - this.swayY * 0.12, 0.09 - this.aimK * 0.05 + this.swayX * 0.14, rl * 0.25, 'YXZ');
       this.gun.updateMatrix();
-      const iv = _m.copy(this.gun.matrix).invert();
-      this.armR.pose(_s.set(0, -0.075, 0.037), _d.set(0, 0.955, -0.295), _c.copy(this.elR).applyMatrix4(iv));
-      const lz = -0.52 + rl * 0.2;
-      this.armL.pose(_s.set(0, 0, lz), _d.set(0, 0, 1), _c.copy(this.elL).applyMatrix4(iv));
+      this.eye.updateMatrixWorld(true); DB.Diver.update(dt, this.eye.position, look, V, this.sprint, !!this.third);
+      const iv = _m.copy(this.gun.matrix).invert(), wv = (this._wv || (this._wv = new T.Matrix4())).copy(this.gun.matrixWorld).invert();
+      this.armR.pose(_s.set(0, -0.075, 0.037), _d.set(0, 0.955, -0.295), _c.copy(this.elR).applyMatrix4(iv), DB.Diver.shoulder(1, _a).applyMatrix4(wv));
+      const lz = -0.145 - rl * 0.16;
+      // fingers: the index takes up the trigger's slack when aiming and squeezes to fire, and stays off it while loading; the fore hand lets the barrel slide through
+      this.trig = M.damp(this.trig, this.aimK * 0.35, 9, dt); const ru = rl ? M.sat(this.reloadT / 0.9) : 0, slide = Math.sin(2 * Math.PI * ru) ** 2 * 0.55;
+      for (let i = 0; i < 5; i++) { this.oR[i] = i ? 0.05 + 0.05 * Math.sin(this.t * 0.8 + i) : rl * 0.7; this.oL[i] = slide + 0.07 + 0.06 * Math.sin(this.t * 0.7 + i * 0.9); }
+      this.armR.shape('grip', 'pull', this.trig, this.oR); this.armL.shape('grip', 'grip', 0, this.oL);
+      this.rubber(dt, ru);
+      this.armL.pose(_s.set(0, 0, lz), _d.set(0, 0, 1), _c.copy(this.elL).applyMatrix4(iv), DB.Diver.shoulder(0, _a).applyMatrix4(wv));
       this.gun.updateMatrixWorld(true);
+      this.wristComputer(dt);
       // --- spear
       this.findLock(fw);
       this.updateSpear(dt, inp, fw);
       // --- life
       this.updateTargets(dt, sp); this.updateSchools(dt); this.updateHammers(dt); this.updateSharks(dt); this.updateJellies(dt); this.updateExtras(dt, inp, fw, sp);
       this.prompt = this.canBoard() ? 'board' : '';
+    },
+
+    // the bands snap forward when the shaft goes, tremble, hang and stir in the water, and are drawn out again by the reload
+    rubber(dt, ru) {
+      const [tight, slack] = this.bands, on = this.spear.state === 'loaded'; tight.visible = on; slack.visible = !on; this.shaft.position.z = 0.04;
+      if (on) { this.slackT = 0; return; }
+      const t = (this.slackT += dt), pull = M.smooth(0.42, 0.98, ru), k = Math.max(pull, Math.exp(-t * 26)), free = 1 - pull;
+      slack.scale.set(1 - 0.12 * k, 1 - 0.12 * k, 1 + 1.6 * k);
+      slack.rotation.set(free * (Math.sin(t * 24) * 0.3 * Math.exp(-t * 4.5) + Math.sin(this.t * 1.3) * 0.05 + this.swayY * 0.3), free * (Math.sin(t * 19) * 0.14 * Math.exp(-t * 4) + Math.sin(this.t * 0.9) * 0.04 + this.swayX * 0.4), 0);
+      this.shaft.visible = ru > 0; this.shaft.position.z = 0.04 - (1 - M.smooth(0, 0.42, ru)) * 0.9;      // the shaft slides home first
+    },
+
+    // the wrist unit sits on whichever side of the forearm faces the mask, and redraws a few times a second
+    wristComputer(dt) {
+      const w = this.wrist, fore = this.armL.fore, g = w.g;
+      _a.copy(this.camera.position); fore.worldToLocal(_a); const a = Math.atan2(_a.z, _a.x);
+      g.position.set(Math.cos(a) * 0.028, 0.046, Math.sin(a) * 0.034); g.scale.setScalar(1.2);
+      _b.set(Math.cos(a), 0, Math.sin(a)); _c.set(-Math.sin(a), 0, Math.cos(a)); g.quaternion.setFromRotationMatrix(_m.makeBasis(_c, _b, _d.set(0, 1, 0)));
+      w.t -= dt; if (w.t > 0) return; w.t = 0.25;
+      const c = w.cv.getContext('2d'), low = this.o2 < 0.22, s = Math.floor(this.t);
+      c.fillStyle = low ? '#3a0c08' : '#07222b'; c.fillRect(0, 0, 128, 96); c.fillStyle = low ? '#ff9a84' : '#bff7ef'; c.textAlign = 'left';
+      c.font = '700 40px Bahnschrift, Arial'; c.fillText(this.depth.toFixed(1), 8, 40); c.font = '600 14px Bahnschrift, Arial'; c.fillText('m', 100, 40);
+      c.font = '600 20px Bahnschrift, Arial'; c.fillText(`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 8, 64); c.textAlign = 'right'; c.fillText(Math.round(this.o2 * 100) + '%', 120, 64);
+      c.fillStyle = 'rgba(255,255,255,0.18)'; c.fillRect(8, 74, 112, 12); c.fillStyle = low ? '#ff5a45' : '#5bc0be'; c.fillRect(8, 74, 112 * this.o2, 12); w.tex.needsUpdate = true;
     },
 
     muzzle(out) { return out.set(0, 0.029, -1.02).applyMatrix4(this.gun.matrixWorld); },
@@ -577,7 +606,7 @@
           if (lk) { const tt = (Math.exp(0.115 * lk.dist) - 1) / (0.115 * 27); aimP.copy(lk.pos).addScaledVector(lk.vel, tt); aimP.y += tt * tt; }
           else aimP.copy(this.camera.position).addScaledVector(fw, 9);
           S.vel.subVectors(aimP, S.pos).normalize().multiplyScalar(27);
-          S.state = 'fly'; S.t = 0; S.fish = null; this.loaded = false; this.kick = 1;
+          S.state = 'fly'; S.t = 0; S.fish = null; this.loaded = false; this.kick = 1; this.trig = 1;
           this.shaft.visible = false; this.flying.visible = true; this.line.mesh.visible = true;
           DB.FX.bubbles(S.pos.x, S.pos.y, S.pos.z, 12, 0.08, 0.02, 0.4); DB.emit('shoot');
         }
@@ -638,7 +667,7 @@
       return segDist(p0, p1, f0.set(f.pos.x - hx * f.L * 0.36, f.pos.y - hy * f.L * 0.36, f.pos.z - hz * f.L * 0.36), f1.set(f.pos.x + hx * f.L * 0.4, f.pos.y + hy * f.L * 0.4, f.pos.z + hz * f.L * 0.4));
     },
     onHit(f, speed) {
-      const S = this.spear, dmg = 55 + speed * 5;
+      const S = this.spear, dmg = (55 + speed * 5) * (1 + [0, 0.35, 0.7, 1][DB.Voyage.lvl('spear')]);
       DB.FX.cloud(S.pos.x, S.pos.y, S.pos.z, 9, 0.45, 0.015, 0.015, 0.3, 6);
       if (f.s) {       // school fish: always a clean kill
         f.alive = false; S.fish = { key: f.s.key, sp: f.s.sp, L: f.L, kg: f.s.sp.wK * f.L * f.L * f.L, pos: V3().copy(S.pos), school: f };
