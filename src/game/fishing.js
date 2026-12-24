@@ -7,7 +7,8 @@
   const V3 = (x, y, z) => new T.Vector3(x, y, z);
   const YAX = V3(0, 1, 0);
 
-  const { Arm, armMaterials } = DB.Rig;      // hands.js
+  const { Arm, armMaterials, GRIPS } = DB.Rig;      // hands.js
+  const KNOB = { x: 0.049, r: 0.066 }, REST = 4.9;      // the crank knob: out from the side plate, and its swing; the angle it is left at
   const _x = V3(), _y = V3(), _z = V3(), _w = V3(), _d = V3(), _m = new T.Matrix4();
 
   // ------------------------------------------------------------------ rod
@@ -48,8 +49,8 @@
       add(bars, mat.anod);
       // crank handle (rotates about the spool axis)
       const handle = (this.handle = new T.Group()); handle.position.set(0.045, 0.03, 0.06); base.add(handle);
-      add([G.xf(G.rbox(0.006, 0.086, 0.015, 0.0025, 1), [0.004, 0.026, 0]), G.xf(G.cyl(0.012, 0.012, 0.012, 14), [0.004, 0, 0], [0, 0, Math.PI / 2])], mat.steel, handle);
-      add([G.xf(G.cap(0.0125, 0.03, 10), [0.03, 0.066, 0], [0, 0, Math.PI / 2])], mat.eva, handle);
+      add([G.xf(G.rbox(0.006, 0.086, 0.015, 0.0025, 1), [0.004, 0.026, 0]), G.xf(G.cyl(0.0045, 0.0045, 0.012, 10), [0.011, KNOB.r, 0], [0, 0, Math.PI / 2]), G.xf(G.cyl(0.012, 0.012, 0.012, 14), [0.004, 0, 0], [0, 0, Math.PI / 2])], mat.steel, handle);
+      add([G.xf(G.cap(0.014, 0.058, 12), [KNOB.x, KNOB.r, 0], [0, 0, Math.PI / 2])], mat.eva, handle);      // long enough for four fingers
       // bending blank (rebuilt every frame) with gold thread wraps at the guides
       const bg = (this.blankGeo = new T.BufferGeometry()), nv = (NS + 1) * RS;
       const col = new Float32Array(nv * 3), idx = [], cb = new T.Color(0x0a1022), cg = new T.Color(0xb8902e);
@@ -66,7 +67,7 @@
       this.curve = []; for (let i = 0; i <= NS; i++) this.curve.push({ p: V3(), t: V3(), u: V3() });
       // arms
       const am = armMaterials();
-      this.armL = new Arm(true, 0.0172, am); this.armR = new Arm(false, 0.0125, am);
+      this.armL = new Arm(true, GRIPS.rod, am); this.armR = new Arm(false, GRIPS.crank, am); this.armR.learn('butt', GRIPS.butt);
       base.add(this.armL.group, this.armR.group);
       // lure + line (world space)
       const lg = G.merge([G.xf(new T.LatheGeometry([[0, -0.07], [0.008, -0.062], [0.016, -0.02], [0.017, 0.02], [0.012, 0.055], [0, 0.07]].map((p) => new T.Vector2(p[0], p[1])), 14), [0, 0, 0]),
@@ -75,7 +76,8 @@
       this.lurePos = V3(); this.lureVel = V3(); this.lurePrev = V3();
       this.line = new DB.Line(48, 0.0014, new T.Vector3(2.4, 2.5, 2.5), 0.92); scene.add(this.line.mesh);
       this.tip = V3(); this.tipRest = V3(); this.end = V3();
-      this.elL = V3(-0.5, -0.62, -0.05); this.elR = V3(0.3, -0.66, 0.0);
+      this.elL = V3(-0.5, -0.62, -0.05); this.elR = V3(0.42, -0.62, 0.1); this.shL = V3(-0.19, -0.27, 0.05); this.shR = V3(0.19, -0.27, 0.05);
+      this.rh = { k: 0, still: 0, p: V3(0.087, 0.03, 0.12), a: V3(-1, 0, 0), oL: [0, 0, 0, 0, 0], oR: [0, 0, 0, 0, 0] };      // the right hand's place on the rod, and how far each finger is eased
       this.poseRod(0, 0, 0.016);
       this.base.updateMatrixWorld(true);
       this.tipWorld();
@@ -84,12 +86,29 @@
 
     // third person: the first-person arms go, the skipper's own are put on the rod. gripWorld: where her hands belong (0 = fore grip, 1 = crank knob)
     showArms(on) { this.armL.group.visible = this.armR.group.visible = on; },
-    gripWorld(which, out) {
-      if (which === 0) out.set(0, 0.145, 0); else out.set(0.075, 0.03 + Math.cos(this.crank) * 0.066, 0.06 + Math.sin(this.crank) * 0.066);
-      return this.base.localToWorld(out);
+    gripWorld(which, out) { return this.base.localToWorld(which === 0 ? out.set(0, 0.145, 0) : out.copy(this.rh.p)); },
+    // which way the thumb points along each grip: the fore hand's toward the tip, the cranking hand's toward the reel (toward the tip as well while it holds the butt)
+    gripAxis(which, out) { return (which === 0 ? out.set(0, 1, 0) : out.copy(this.rh.a)).transformDirection(this.base.matrixWorld); },
+    gripRadius(which) { return which === 0 ? GRIPS.rod.r : M.lerp(GRIPS.crank.r, GRIPS.butt.r, this.rh.k); },
+
+    // The right hand lives on the crank knob; to cast it goes to the butt of the rod, and back to the knob while the lure flies.
+    // Fingers are never quite still: they ease off a quiet rod, work round the knob as it turns, and clench when a fish pulls.
+    hands(dt, cranking) {
+      const h = this.rh, st = this.state, oL = h.oL, oR = h.oR, cast = st === 'charge' || (st === 'cast' && this.castT < 0.42);
+      h.k = M.clamp(h.k + (cast ? dt : -dt) / (cast ? 0.22 : 0.4), 0, 1); const k = h.k * h.k * (3 - 2 * h.k), mid = Math.sin(Math.PI * k);
+      // left alone, the handle comes to rest where the hand is easy
+      h.still = cranking ? 0 : h.still + dt;
+      if (h.still > 0.3 && st !== 'fight') { const d = M.wrapPi(REST - this.crank); this.crank += d * Math.min(dt * 4, 1); }
+      const c = this.crank, kx = 0.045 + KNOB.x;
+      h.p.set(kx, 0.03 + Math.cos(c) * KNOB.r, 0.06 + Math.sin(c) * KNOB.r).lerp(_d.set(0, -0.115, 0), k); h.p.x += mid * 0.045; h.p.z += mid * 0.03;
+      h.a.set(-Math.cos(k * Math.PI / 2), Math.sin(k * Math.PI / 2), 0);
+      const quiet = 1 - M.sat(this.load * 2.2), t = this.t, fling = st === 'cast' ? Math.sin(Math.PI * M.sat(this.castT / 0.4)) : 0;
+      for (let i = 0; i < 5; i++) {
+        oL[i] = M.damp(oL[i], quiet * (0.1 + 0.08 * Math.sin(t * 0.9 + i * 0.9)) + fling * (i === 4 ? 0.6 : 0.3) + (i === 0 ? this.nibble * 0.5 : 0), 16, dt);
+        oR[i] = M.damp(oR[i], mid * 0.9 + (cranking ? 0.16 + 0.16 * Math.sin(c - i * 0.7) : quiet * (0.1 + 0.07 * Math.sin(t * 0.8 + 2 + i * 0.8))), 16, dt);
+      }
+      this.armL.shape('grip', 'grip', 0, oL); this.armR.shape('grip', 'butt', k, oR);
     },
-    // which way the thumb points along each grip: the fore hand's toward the tip, the cranking hand's toward the reel
-    gripAxis(which, out) { return (which === 0 ? out.set(0, 1, 0) : out.set(-1, 0, 0)).transformDirection(this.base.matrixWorld); },
     setActive(on) { this.active = on; this.rig.visible = on; this.lure.visible = on && this.state !== 'fight' && this.state !== 'trophy'; this.line.mesh.visible = on; if (this.fish) this.fish.mesh.visible = on; },
 
     // place the rod in camera space (yaw/pitch offsets in radians) and bend it toward `loadDir` (rod-local) by angle `bend`
@@ -318,11 +337,10 @@
       const ang = Math.atan2(Math.hypot(local.x, local.z), local.y);
       this.poseRod(this.yaw, this.pitch, Math.min(this.load * 2.05, ang * 0.94), local);
       // crank + arms
-      this.crank += cranking * dt * 11; this.handle.rotation.x = this.crank;
+      this.crank += cranking * dt * 11; this.turning = cranking > 0; this.hands(dt, cranking); this.handle.rotation.x = this.crank;
       const iv = this._ib || (this._ib = new T.Matrix4()); iv.copy(this.base.matrix).invert();
-      this.armL.pose(_x.set(0, 0.145, 0), _y.set(0, -1, 0), _z.copy(this.elL).applyMatrix4(iv));
-      const kn = _x.set(0.045 + 0.03, 0.03 + Math.cos(this.crank) * 0.066, 0.06 + Math.sin(this.crank) * 0.066);
-      this.armR.pose(kn, _y.set(-1, 0, 0), _z.copy(this.elR).applyMatrix4(iv));
+      this.armL.pose(_x.set(0, 0.145, 0), _y.set(0, -1, 0), _z.copy(this.elL).applyMatrix4(iv), _w.copy(this.shL).applyMatrix4(iv));
+      this.armR.pose(this.rh.p, this.rh.a, _z.copy(this.elR).applyMatrix4(iv), _w.copy(this.shR).applyMatrix4(iv));
       this.base.updateMatrixWorld(true);
       this.updateLine();
       this.lure.position.copy(this.lurePos);

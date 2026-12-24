@@ -12,6 +12,7 @@
  "src/game/hands.js",
  "src/game/fishing.js",
  "src/world/reef.js",
+ "src/game/diver.js",
  "src/game/dive.js",
  "src/game/wild.js",
  "src/game/events.js",
@@ -30,5 +31,6 @@
  "assets/fab.js",
  "assets/sea.js",
  "assets/life.js",
- "assets/chars.js"
+ "assets/chars.js",
+ "assets/rig.js"
 ]

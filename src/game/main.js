@@ -7,10 +7,11 @@
   const G = (DB.Game = {
     state: 'boot', time: 0, look: { yaw: 2.498, pitch: -0.17, dYaw: 0, dPitch: 0 }, under: false, trans: null, paused: false, noLock: false, flash: 0, wet: 0, damage: 0, fade: 1, chaseT: 0, fovT: 62, ms: 16, msAcc: 0, msN: 0,
     drive: false, dK: 0, dCam: { yaw: 0, pitch: 0.15, h: 0, idle: 0 }, shake: 0, ctl: { throttle: 0, steer: 0 }, danger: 0,
+    thirdDive: false, dvK: 0, dvClip: 1,      // the same for the dive
     third: false, tK: 0,      // third-person view while fishing (V), and how far the camera has moved out to it
   });
   let renderer, scene, camera, last = 0;
-  const qH = new T.Quaternion(), qT = new T.Quaternion(), qL = new T.Quaternion(), qC = new T.Quaternion(), eu = new T.Euler(0, 0, 0, 'YXZ'), YAX = new T.Vector3(0, 1, 0), v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), m4 = new T.Matrix4();
+  const qD = new T.Quaternion(), qH = new T.Quaternion(), qT = new T.Quaternion(), qL = new T.Quaternion(), qC = new T.Quaternion(), eu = new T.Euler(0, 0, 0, 'YXZ'), YAX = new T.Vector3(0, 1, 0), v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3(), m4 = new T.Matrix4();
   const TODS = ['day', 'golden', 'morning'];
   const NOINPUT = { down: () => false, pressed: () => false, mouse: () => false, mouseDown: () => false, mouseUp: () => false };
 
@@ -58,8 +59,8 @@
     // warm up both worlds behind the loading screen so the first dive / first fish doesn't hitch
     await step(0.94, '셰이더 컴파일 중…', async () => {
       camera.position.set(4, -8, 6); camera.quaternion.setFromEuler(eu.set(-0.2, 2, 0)); camera.updateMatrixWorld();
-      setUnder(true); DB.Dive.rig.visible = true; tick(0.016); render(); await paint();
-      setUnder(false); DB.Dive.rig.visible = false; tick(0.016); render();
+      setUnder(true); DB.Dive.rig.visible = DB.Diver.group.visible = true; tick(0.016); render(); await paint();
+      setUnder(false); DB.Dive.rig.visible = DB.Diver.group.visible = false; tick(0.016); render();
     });
     await step(1, '준비 완료');
     G.state = 'title'; UI.setMode('title'); DB.Fishing.setActive(false); UI.loaded();
@@ -322,6 +323,25 @@
     quat.setFromRotationMatrix(m4.lookAt(pos, v2, YAX));
   }
 
+  // third-person view under water: the camera falls in behind and above her, kept out of the seabed, the rocks and the surface; aiming brings it back to her eyes
+  function diveCam(dt, zoom) {
+    const D = DB.Dive, want = G.thirdDive && !zoom ? 1 : 0; G.dvK = M.clamp(G.dvK + (want ? dt : -dt) / 0.35, 0, 1);
+    if (DB.debug.view) { D.third = true; return; }
+    const k = G.dvK * G.dvK * (3 - 2 * G.dvK); if (k === 0) { D.third = false; G.dvClip = 1; return; }
+    const e = D.eye.position, off = v1.set(0.72, 0.12, 2.9).applyQuaternion(D.eye.quaternion); off.y += 0.1;
+    let free = 1;
+    for (let i = 1; i <= 8 && free === 1; i++) {
+      const t = i / 8, x = e.x + off.x * t, y = e.y + off.y * t, z = e.z + off.z * t;
+      if (y < DB.World.height(x, z) + 0.3 || y > DB.Ocean.height(x, z) - 0.25) free = (i - 1) / 8;
+      else for (const c of DB.Reef.colliders) if ((c.x - x) ** 2 + (c.y - y) ** 2 + (c.z - z) ** 2 < (c.r + 0.2) ** 2) { free = (i - 1) / 8; break; }
+    }
+    G.dvClip = M.damp(G.dvClip, free, free < G.dvClip ? 14 : 2.5, dt);
+    D.third = k * G.dvClip > 0.3;      // too close behind her head to show it
+    camera.position.copy(e).addScaledVector(off, k * G.dvClip);
+    v2.set(0, 0, -11).applyQuaternion(D.eye.quaternion).add(e); camera.quaternion.slerp(qD.setFromRotationMatrix(m4.lookAt(camera.position, v2, YAX)), k);
+    camera.updateMatrixWorld();
+  }
+
   // ------------------------------------------------------------------ simulation step
   function tick(dt) {
     const B = DB.Boat, F = DB.Fishing, D = DB.Dive, look = G.look, fx = DB.Post.fx;
@@ -383,6 +403,7 @@
         v2.copy(camera.position).addScaledVector(v1, 7);      // what she is looking at
         v3.set(camera.position.x - fx * 2.7 - fz * 1.0, camera.position.y + 0.45 - v1.y * 0.8, camera.position.z - fz * 2.7 + fx * 1.0);
         v3.y = Math.max(v3.y, DB.Ocean.height(v3.x, v3.z) + 0.5);
+        DB.Boat.group.worldToLocal(v3); if (Math.abs(v3.x) < 1.7 && v3.z < 1.35) v3.z = 1.35; DB.Boat.group.localToWorld(v3);      // stays astern of the roof, whose edge would hang into the picture
         shoulderClip(camera.position, v3, dt);
         camera.position.lerp(v3, e); camera.quaternion.slerp(qC.setFromRotationMatrix(m4.lookAt(v3, v2, YAX)), e);
       }
@@ -409,6 +430,8 @@
       camera.position.copy(D.pos);
       camera.quaternion.setFromEuler(eu.set(look.pitch, look.yaw, M.clamp(-look.dYaw * 0.04, -0.12, 0.12)));
       zoom = Input.mouse(2);
+      D.eye.position.copy(camera.position); D.eye.quaternion.copy(camera.quaternion);
+      if (Input.pressed('KeyV')) { G.thirdDive = !G.thirdDive; UI.toast(G.thirdDive ? '3인칭 시점 — V 로 돌아가기' : '1인칭 시점', '', 2); }
       // F boards from anywhere: quick at the ladder, a longer ascent-and-swim fade elsewhere
       if (Input.pressed('KeyF') && !G.trans && D.blackout === 0) G.trans = { kind: 'out', t: 0, dur: D.prompt === 'board' ? 0.45 : 1.2 };
     }
@@ -422,6 +445,7 @@
     DB.Events.update(dt, evCtx());
     if (G.state === 'boat') F.update(dt, G.trans || G.drive || G.dK > 0 ? NOINPUT : Input, look);
     if (G.state === 'dive') { D.update(dt, G.trans ? NOINPUT : Input, look); if (G.state === 'dive') DB.Salvage.update(dt, G.trans ? NOINPUT : Input); }
+    if (G.state === 'dive') diveCam(dt, zoom);
     // the skipper is the player: seen at the wheel, in the third-person view, and whenever a debug view looks at the boat from outside
     const out = G.tK > 0.02 || !!DB.debug.view;
     F.showArms(!out);
@@ -654,6 +678,17 @@
     }
     check('spear with aim assist hits a crossing fish at 6 m', hit, hit ? 'hit' : `no hit (lock ${D.lock && D.lock.name})`);
     for (const t of D.targets) t.pos.copy(t.home);
+    // --- her own body: seen when she looks down, kicking; V puts the camera behind her with both arms still on the gun
+    {
+      const W = DB.Diver, on = (b) => { const p = b.getWorldPosition(v1).project(camera); return p.z < 1 && Math.abs(p.x) < 1 && Math.abs(p.y) < 1; };
+      const hold = (n, p) => { for (let i = 0; i < n; i++) { D.pos.set(6, -6, 6); D.vel.set(0, 0, 0); G.look.yaw = 0; G.look.pitch = p; tick(1 / 60); } };
+      hold(90, -1.25); const legs = on(W.b.shinL) && on(W.b.shinR), headless = W.head.every((m) => !m.visible); let lo = 9, hi = -9;
+      for (let i = 0; i < 90; i++) { hold(1, -1.25); const a = W.b.thighL.quaternion.x; lo = Math.min(lo, a); hi = Math.max(hi, a); }
+      G.thirdDive = true; hold(60, -0.1); const back = camera.position.distanceTo(D.pos), seen = on(W.b.chest) && W.head.every((m) => m.visible), slip = Math.max(D.armL.slip, D.armR.slip);
+      G.thirdDive = false; hold(60, -0.1); const home = camera.position.distanceTo(D.pos);
+      check('the diver: legs in view when looking down, a kick, and the view from behind', legs && headless && hi - lo > 0.1 && back > 1.2 && seen && slip < 0.12 && home < 0.05,
+        `legs ${legs}, kick ${((hi - lo) * 115).toFixed(0)}°, camera ${back.toFixed(1)} m back, shoulders ${(slip * 100).toFixed(0)} cm short of the gun, back in first person ${home.toFixed(3)} m`);
+    }
 
     // --- danger: the mask edges redden as a shark closes, and clear again
     const sh = D.sharks[0], hold = (n, fn) => { for (let i = 0; i < n; i++) { D.pos.set(6, -6, 6); D.vel.set(0, 0, 0); D.o2 = 1; fn(); tick(1 / 60); } };

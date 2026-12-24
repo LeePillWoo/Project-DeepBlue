@@ -22,6 +22,7 @@ export const PACKS = {
   sea: 'Fab(Megascans·CC-BY) + Poly Haven — 해상 섬·등대·다른 배',
   life: 'Fab — 바다 생물: 상어·고래·게·갯민숭달팽이 등 (CC-BY, Fab Standard License 무료 등급)',
   chars: 'Fab CC-BY — 스키닝 캐릭터와 애니메이션',
+  rig: 'Blender Studio Human Base Meshes(CC0) + 직접 모델링 — 1인칭 팔·잠수하는 몸·작살총',      // tools/build_rig.mjs 가 만든다
 };
 
 export const MODELS = [
@@ -34,7 +35,6 @@ export const MODELS = [
   { name: 'fishermans_hat', out: 'props', res: '1k', tex: T1 },
   { name: 'ocean_buoy', out: 'props', res: '1k', tex: T2 },
   // ---- reef: underwater set
-  { name: 'rock_moss_set_01', out: 'reef', res: '2k', split: true, tex: { diff: 2048, nor: 2048, orm: 1024 } },
   { name: 'rock_moss_set_02', out: 'reef', res: '2k', split: true, tex: { diff: 2048, nor: 2048, orm: 1024 } },
   { name: 'dutch_ship_medium', out: 'reef', res: '2k', skip: /sails/i, tex: { diff: 2048, nor: 1024, orm: 1024 } },
   { name: 'lambis_shell', out: 'reef', res: '1k', tex: T1 },
