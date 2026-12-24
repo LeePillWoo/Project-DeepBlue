@@ -35,6 +35,16 @@
   #miniBox { position: absolute; right: 18px; top: 58px; width: 196px; padding: 7px 7px 5px; }
   #mini { display: block; inline-size: 180px; block-size: 180px; border-radius: 50%; }
   #miniLab { margin-top: 4px; font: 11.5px 'Malgun Gothic', sans-serif; letter-spacing: 0.4px; text-align: center; opacity: 0.9; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* the round so far, under the minimap */
+  #voy { position: absolute; right: 18px; top: 280px; width: 196px; padding: 8px 12px 9px; font: 12px/1.75 'Malgun Gothic', sans-serif; font-variant-numeric: tabular-nums; }
+  #voy div { display: flex; justify-content: space-between; opacity: 0.78; }
+  #voy div.on { opacity: 1; color: #d5fffb; }
+  #voy div.on b { color: var(--hl); }
+  #voy b { font-weight: 600; }
+  #voy p { margin: 5px 0 0; padding-top: 5px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; }
+  #voy kbd { min-width: 20px; margin: 0; padding: 0 5px 1px; font-size: 11px; }
+  .gauge .sub { margin-left: auto; font: 12px 'Malgun Gothic', sans-serif; letter-spacing: 0; opacity: 0.85; }
+  #gapRow .val { font: 600 13px 'Malgun Gothic', sans-serif; letter-spacing: 0; }
   #cross { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 1.5px solid rgba(255, 255, 255, 0.55); border-radius: 50%; display: none; transition: border-color 0.12s, transform 0.12s; }
   #cross::after { content: ''; position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px; background: #fff; border-radius: 50%; }
   #cross.empty { border-color: rgba(255, 255, 255, 0.2); border-style: dashed; }
@@ -66,13 +76,14 @@
   #card .badge { display: none; margin-top: 12px; padding: 4px 10px; border: 1px solid var(--hl); border-radius: 4px; color: var(--hl); font-size: 12px; letter-spacing: 2px; width: fit-content; }
   #card .go { margin-top: 12px; font: 12px 'Malgun Gothic', sans-serif; opacity: 0.7; }
   /* field guide (도감): a non-modal <dialog> — the game keeps pointer lock and key focus; Tab toggles it */
-  #dex { position: fixed; inset: 0; margin: auto; inline-size: min(1480px, 95vw); max-block-size: 93dvb; padding: 20px 24px 16px; color: var(--txt); background: rgba(5, 12, 22, 0.86); border: 1px solid var(--line); border-radius: 8px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; z-index: 5; }
-  #dex:focus-visible { outline: none; }
-  #dex header { display: flex; align-items: baseline; gap: 18px; margin-bottom: 12px; }
-  #dex h2 { margin: 0; font: 700 26px 'Malgun Gothic', sans-serif; letter-spacing: 4px; }
+  #dex, #logbook { position: fixed; inset: 0; margin: auto; inline-size: min(1480px, 95vw); max-block-size: 93dvb; padding: 20px 24px 16px; color: var(--txt); background: rgba(5, 12, 22, 0.86); border: 1px solid var(--line); border-radius: 8px; backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; z-index: 5; }
+  #dex:focus-visible, #logbook:focus-visible { outline: none; }
+  #dex header, #logbook header { display: flex; align-items: baseline; gap: 18px; margin-bottom: 12px; }
+  #dex h2, #logbook h2 { margin: 0; font: 700 26px 'Malgun Gothic', sans-serif; letter-spacing: 4px; }
   #dex h2 small { font: 600 12px Bahnschrift, 'Segoe UI', sans-serif; letter-spacing: 3px; color: var(--hl); margin-left: 10px; }
-  #dexSub { font: 13px 'Malgun Gothic', sans-serif; opacity: 0.8; letter-spacing: 0.4px; }
-  #dex header kbd { margin-left: auto; }
+  #dexSub, #logSub { font: 13px 'Malgun Gothic', sans-serif; opacity: 0.8; letter-spacing: 0.4px; }
+  #dex header kbd, #logbook .shut { margin-left: auto; }
+  #logbook .shut { font: 13px 'Malgun Gothic', sans-serif; }
   #dexGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); grid-auto-rows: auto auto 1fr; gap: 10px; }
   .dexcard { grid-row: span 3; display: grid; grid-template-rows: auto auto 1fr; grid-template-rows: subgrid; row-gap: 5px; padding: 8px 10px 9px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 6px; }
   .dexcard > img { display: block; inline-size: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; background: radial-gradient(ellipse at 50% 40%, rgba(60, 120, 150, 0.32), rgba(8, 20, 34, 0.1) 72%); }
@@ -85,6 +96,22 @@
   .dexcard.new { border-color: var(--hl); box-shadow: 0 0 14px rgba(91, 192, 190, 0.25); }
   .dexcard.none > img { filter: brightness(0) opacity(0.55); }
   .dexcard.none hgroup h3 { opacity: 0.45; letter-spacing: 3px; }
+  /* the logbook shares the field guide's panel and cards */
+  #logbook { inline-size: min(860px, 94vw); }
+  #logbook h3 { margin: 0 0 6px; font: 700 15px 'Malgun Gothic', sans-serif; }
+  #logbook .next { margin: 0 0 16px; padding: 0 0 12px; border-bottom: 1px solid var(--line); font: 15px/1.6 'Malgun Gothic', sans-serif; color: #d5fffb; }
+  #logbook .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; margin-bottom: 18px; }
+  #logbook ul { margin: 0; padding: 0; list-style: none; font: 13px/1.85 'Malgun Gothic', sans-serif; font-variant-numeric: tabular-nums; }
+  #logbook li { display: flex; justify-content: space-between; gap: 12px; }
+  #logbook li b { font-weight: 600; white-space: nowrap; }
+  #logbook li.hot { color: #ffe9a8; }
+  #logbook .how { margin: 6px 0 0; font: 12px/1.55 'Malgun Gothic', sans-serif; opacity: 0.75; }
+  .gears { display: grid; grid-template-columns: repeat(auto-fit, minmax(186px, 1fr)); gap: 10px; }
+  .dexcard.gear { grid-row: auto; grid-template-rows: auto 1fr auto; padding: 10px 12px; }
+  .dexcard.gear hgroup p { font: 12px 'Malgun Gothic', sans-serif; letter-spacing: 0; text-transform: none; }
+  .mini { justify-self: start; margin-top: 4px; padding: 4px 10px 4px 5px; font: 12px 'Malgun Gothic', sans-serif; color: var(--txt); background: rgba(255, 255, 255, 0.07); border: 1px solid var(--hl); border-radius: 4px; cursor: pointer; }
+  .mini[aria-disabled="true"] { border-color: var(--line); background: none; opacity: 0.8; cursor: default; }
+  .mini:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
   #title { display: none; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(ellipse at 50% 42%, rgba(2, 8, 18, 0.1) 0%, rgba(2, 8, 18, 0.62) 100%); text-align: center; }
   #title h1 { margin: 0; font-size: clamp(38px, 6.2vw, 92px); font-weight: 700; letter-spacing: 0.16em; text-shadow: 0 4px 30px rgba(0, 0, 0, 0.55); }
   #title h1 span { color: var(--hl); }
@@ -117,6 +144,7 @@
   <div id="mode" class="glass">Boat Fishing</div>
   <div id="stat" class="glass">CATCH<b id="sCount">0</b> &nbsp; SCORE<b id="sScore">0</b> &nbsp; 도감<b id="sDex">0/0</b></div>
   <div id="miniBox" class="glass"><canvas id="mini" width="360" height="360"></canvas><div id="miniLab"></div></div>
+  <div id="voy" class="glass"></div>
   <div id="fishHud" class="glass gauge">
     <div class="row"><span class="lab">TENSION</span><div class="bar"><span class="zone"></span><i id="tBar"></i></div></div>
     <div class="row"><span class="lab">DISTANCE</span><span class="val" id="tDist">0.0 m</span></div>
@@ -125,6 +153,9 @@
   <div id="driveHud" class="glass gauge">
     <div class="row top"><span><span class="big" id="dSpd">0.0</span><span class="unit">KN</span></span><span class="val" id="dHead">N 000°</span></div>
     <div class="row"><span class="lab">THROTTLE</span><div class="bar"><i id="dThr"></i></div></div>
+    <div class="row"><span class="lab">BOOST</span><div class="bar"><i id="bBar"></i></div></div>
+    <div class="row" id="raceRow" style="display:none"><span class="lab">TIME</span><span class="val" id="rTime"></span><span class="sub" id="rGoal"></span></div>
+    <div class="row" id="gapRow" style="display:none"><span class="lab">RIVAL</span><span class="val" id="rGap"></span></div>
   </div>
   <div id="diveHud" class="glass gauge">
     <div class="row"><span class="lab">OXYGEN</span><div class="bar"><i id="oBar"></i></div><span class="lab" style="margin-left:8px">DEPTH</span><div class="bar" style="flex:0.6"><i id="dBar"></i></div><span class="val" id="dVal">0.0 m</span></div>
@@ -140,9 +171,9 @@
   <div id="toasts"></div>
   <div id="card" class="glass">
     <div class="sp" id="cName"></div><div class="en" id="cEn"></div>
-    <div class="grid"><div><span>LENGTH</span><b id="cLen"></b></div><div><span>WEIGHT</span><b id="cKg"></b></div><div><span>SCORE</span><b id="cPts"></b></div></div>
+    <div class="grid"><div><span id="cL0">LENGTH</span><b id="cLen"></b></div><div><span id="cL1">WEIGHT</span><b id="cKg"></b></div><div><span id="cL2">SCORE</span><b id="cPts"></b></div></div>
     <div class="badge" id="cBadge">NEW RECORD</div>
-    <div class="go">클릭하여 계속</div>
+    <div class="go" id="cGo">클릭하여 계속</div>
   </div>
 </div>
 
@@ -151,9 +182,14 @@
   <div id="dexGrid"></div>
 </dialog>
 
+<dialog id="logbook" aria-label="항해 수첩">
+  <header><h2>항해 수첩</h2><span id="logSub"></span><span class="shut"><kbd>Q</kbd>닫기</span></header>
+  <div id="logBody"></div>
+</dialog>
+
 <div id="title">
   <h1>PROJECT <span>DEEP BLUE</span></h1>
-  <div class="tagline">극사실주의 해양 선상 낚시 &amp; 해저 작살 시뮬레이션</div>
+  <div class="tagline">낚고, 달리고, 잠수하는 한 바퀴</div>
   <button id="start">출항하기</button>
   <div class="keys">
     <div class="glass"><h3>BOAT FISHING</h3>
@@ -162,12 +198,12 @@
       걸리면 <kbd>마우스 앞뒤</kbd>로 낚싯대를 세웠다 내리며 감기 · <b>질주</b>하면 릴을 놓기</div>
     <div class="glass"><h3>HELM</h3>
       <kbd>W</kbd><kbd>S</kbd>스로틀 전진·후진 &nbsp;<kbd>A</kbd><kbd>D</kbd>조타<br>
-      <kbd>마우스</kbd>시점 &nbsp;<kbd>E</kbd>닻을 내리고 낚시 위치로<br>
-      파도를 타고 넘으면 선체가 뜨고 떨어집니다 — 미니맵의 섬·배를 찾아가 보세요</div>
+      <kbd>Shift</kbd>부스트 &nbsp;<kbd>마우스</kbd>시점 &nbsp;<kbd>E</kbd>닻 내리고 낚시<br>
+      잡은 물고기를 싣고 출발 게이트를 지나면 배송 레이스가 시작됩니다</div>
     <div class="glass"><h3>UNDERSEA SPEARFISHING</h3>
       <kbd>W A S D</kbd>유영 &nbsp;<kbd>Space</kbd>상승 &nbsp;<kbd>C</kbd>하강 &nbsp;<kbd>Shift</kbd>질주<br>
       <kbd>좌클릭</kbd>작살 &nbsp;<kbd>우클릭</kbd>조준 &nbsp;<kbd>E</kbd>채집 &nbsp;<kbd>L</kbd>라이트<br>
-      <kbd>F</kbd>보트로 복귀 (어디서든) &nbsp;<kbd>Tab</kbd>도감</div>
+      <kbd>E</kbd>길게 눌러 화물 인양 &nbsp;<kbd>F</kbd>보트로 복귀 &nbsp;<kbd>Tab</kbd>도감 &nbsp;<kbd>Q</kbd>항해 수첩</div>
   </div>
   <div class="foot">Chrome · WebGL2 · F11 전체 화면 권장 &nbsp;|&nbsp; 에셋: Quixel Megascans (Fab) · Poly Haven (CC0) · CC-BY — Dom Baker, Tony Flanagan, Charlie catling, Romain Ferre, DylanHayes, UPWARD, GG Beta Pie, Forge of Fantasy, GoldenZtuff, Optic Idealist, JuanG3D, LapaModels, Salt Lake Manor (목록: CREDITS.md) &nbsp;|&nbsp; <span id="qInfo"></span></div>
 </div>
@@ -187,12 +223,16 @@
 <script src="src/game/boat.js"></script>
 <script src="src/game/fish.js"></script>
 <script src="src/engine/fx.js"></script>
+<script src="src/game/hands.js"></script>
 <script src="src/game/fishing.js"></script>
 <script src="src/world/reef.js"></script>
 <script src="src/game/dive.js"></script>
 <script src="src/game/wild.js"></script>
 <script src="src/game/events.js"></script>
 <script src="src/world/sea.js"></script>
+<script src="src/game/voyage.js"></script>
+<script src="src/game/race.js"></script>
+<script src="src/game/salvage.js"></script>
 <script src="src/world/weather.js"></script>
 <script src="src/game/crew.js"></script>
 <script src="src/engine/audio.js"></script>

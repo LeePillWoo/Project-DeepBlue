@@ -254,7 +254,7 @@
         c.fillStyle = 'rgba(236,243,247,0.88)';      // … and rows of white spots between them
         for (let i = 0; i < 46; i++) {
           const u = .02 + i * .0205, [t, b] = h.prof(u);
-          for (let k = 0; k < 7; k++) { const r = 2 + ((i * 7 + k * 5) % 5) * .5; c.beginPath(); c.ellipse(h.X(u + (k % 2) * .01), h.Y(-b + (t + b) * (.47 + k * .08)), r, r * .45, 0, 0, 7); c.fill(); }      // squat on the texture: the wrap stretches them round the girth
+          for (let k = 0; k < 7; k++) { const j = Math.sin(i * 12.99 + k * 78.23) * 43758.5, n = j - Math.floor(j), r = 1.3 + n * 2.7; c.beginPath(); c.ellipse(h.X(u + (k % 2) * .01 + (n - .5) * .012), h.Y(-b + (t + b) * (.47 + k * .08 + (((n * 7) % 1) - .5) * .045)), r, r * .45, 0, 0, 7); c.fill(); }      // squat on the texture: the wrap stretches them round the girth
         }
         for (const s of [.9, .78]) lineAt(c, h, .16, .92, s, 'rgba(10,16,24,0.32)', 2.5);      // the ridges along the back
         for (let i = 0; i < 5; i++) { const u = .165 + i * .011, [t, b] = h.prof(u); c.strokeStyle = 'rgba(8,12,18,0.6)'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(h.X(u), h.Y(-b + (t + b) * .7)); c.lineTo(h.X(u + .004), h.Y(-b + (t + b) * .46)); c.stroke(); }

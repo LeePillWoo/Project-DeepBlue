@@ -1,0 +1,14 @@
+<!-- the first-person hands on their own, without loading the game: node tools/dev/serve.mjs → /_s/handview.html, or open the file. ?glove for the diver's -->
+<!DOCTYPE html><meta charset="utf-8"><title>handview</title><style>body{margin:0;background:#33424f}</style><body>
+<script src="../../lib/three.min.js"></script><script src="../../src/engine/core.js"></script><script src="../../src/game/hands.js"></script>
+<script>
+const T = THREE, DB = window.DB, glove = location.search.includes('glove'), W = innerWidth, H = innerHeight, r = new T.WebGLRenderer({ antialias: true }); r.setSize(W, H); document.body.append(r.domElement); r.autoClear = false;
+const s = new T.Scene(); s.add(new T.HemisphereLight(0xcfe4ff, 0x4a4038, 1.6)); const sun = new T.DirectionalLight(0xfff0dc, 2.6); sun.position.set(-1, 2, 1.4); s.add(sun);
+const mats = DB.Rig.armMaterials(); if (glove) { mats.bare = false; mats.glove = mats.sleeve = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 }); }
+const t0 = performance.now(), V = (x, y, z) => new T.Vector3(x, y, z), A = new DB.Rig.Arm(true, 0.0172, mats), B = new DB.Rig.Arm(false, 0.0125, mats); window.ms = performance.now() - t0;
+A.pose(V(0, 0, 0), V(0, -1, 0), V(-0.35, -0.3, 0.35)); B.pose(V(0.17, 0, 0), V(0, 1, 0), V(0.3, -0.3, 0.4)); s.add(A.group, B.group);
+for (const [x, q] of [[0, 0.0172], [0.17, 0.0125]]) { const m = new T.Mesh(new T.CylinderGeometry(q, q, 0.3, 24), new T.MeshStandardMaterial({ color: 0x15171a })); m.position.x = x; s.add(m); }
+const views = [[0, 0.25, 0.45], [-0.4, 0.15, 0.1], [0.35, 0.1, -0.35], [0.1, 0.5, -0.02]]; r.clear();
+views.forEach((v, i) => { const c = new T.PerspectiveCamera(32, W / H, 0.01, 9); c.position.set(0.085 + v[0], v[1], v[2]); c.lookAt(0.085, 0, 0); const x = (i % 2) * W / 2, y = (i < 2 ? 1 : 0) * H / 2; r.setViewport(x, y, W / 2, H / 2); r.setScissor(x, y, W / 2, H / 2); r.setScissorTest(true); r.render(s, c); });
+window.tris = A.hand.geometry.attributes.position.count / 3; window.done = true;
+</script>

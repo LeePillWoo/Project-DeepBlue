@@ -95,13 +95,22 @@
     },
 
     // helm HUD — called every frame
-    drive(B, note) {
+    drive(B, note, R) {
+      set($('raceRow'), 'display', R.on ? 'flex' : 'none'); set($('gapRow'), 'display', R.on ? 'flex' : 'none');
+      set($('bBar'), 'width', Math.round(R.boost * 100) + '%'); set($('bBar'), 'background', R.boosting ? '#ffd24a' : 'var(--hl)');
+      if (R.on) {
+        const c = R.COURSES[R.c], t = R.t + R.pen, g = R.grade(t, R.c), left = g < 3 ? c.par[g] - t : 0;
+        set($('rTime'), 'text', t.toFixed(1) + '초'); set($('rGoal'), 'text', g < 3 ? `${['금', '은', '동'][g]}까지 ${left.toFixed(0)}초` : '완주만 남음');
+        // ahead of the rival or behind him, by where he is along the course
+        const b = R.rival, a = c.gates[Math.min(R.gate, c.gates.length - 1)], p = B.group.position, me = Math.hypot(a.x - p.x, a.z - p.z), gate = R.when(R.gate), him = gate - R.rivalK * R.rivalT, mine = me / 13.5;
+        const gap = him - mine; set($('rGap'), 'text', !b ? '' : Math.abs(gap) < 0.4 ? '나란히' : gap > 0 ? `${gap.toFixed(1)}초 앞섬` : `${(-gap).toFixed(1)}초 뒤짐`); set($('rGap'), 'color', gap >= 0 ? '#c9ffd9' : '#ffd27a');
+      }
       set($('dSpd'), 'text', (Math.abs(B.u) * 1.944).toFixed(1));
       const deg = (((-B.heading * 180) / Math.PI) % 360 + 360) % 360;      // heading 0 = north (-z), clockwise positive
       set($('dHead'), 'text', `${COMPASS[Math.round(deg / 45) % 8]} ${String(Math.round(deg) % 360).padStart(3, '0')}°`);
       set($('dThr'), 'width', Math.round(Math.abs(B.throttle) * 100) + '%');
       set($('dThr'), 'background', B.throttle < -0.02 ? 'var(--warn)' : 'var(--hl)');
-      this.prompt(note || '<kbd>W</kbd><kbd>S</kbd>스로틀 &nbsp; <kbd>A</kbd><kbd>D</kbd>조타 &nbsp; <kbd>E</kbd>닻 내리고 낚시');
+      this.prompt(note || (R.on ? '<kbd>Shift</kbd>부스트 &nbsp; <kbd>E</kbd>레이스 그만두기' : '<kbd>W</kbd><kbd>S</kbd>스로틀 &nbsp; <kbd>A</kbd><kbd>D</kbd>조타 &nbsp; <kbd>Shift</kbd>부스트 &nbsp; <kbd>E</kbd>닻 내리고 낚시'));
     },
 
     // spearfishing HUD — called every frame
@@ -122,7 +131,9 @@
       const lad = D.ladder(this._l || (this._l = new THREE.Vector3())), far = Math.hypot(lad.x - D.pos.x, lad.z - D.pos.z);
       if (far > 6 || D.depth > 6) pin($('boatMk'), lad, `▲ 보트  ${Math.hypot(far, D.pos.y).toFixed(0)} m`); else set($('boatMk'), 'display', 'none');
       let p = '';
+      const sv = DB.Salvage.prompt();
       if (D.pick) p = `<kbd>E</kbd>${D.pick.verb} — ${D.pick.name}`;
+      else if (sv) p = sv;
       else if (D.prompt === 'board') p = `<kbd>F</kbd>보트에 승선${D.bag.length ? ` (어획 ${D.bag.length})` : ''}`;
       else if (D.warn === 'far') p = '조류가 강합니다 — 리프 쪽으로 돌아가세요 (미니맵 참고)';
       else if (D.warn === 'deep') p = '한계 수심 초과 — 공기 소모가 급증합니다';
@@ -180,7 +191,8 @@
       }
       if (B.buoy) dot(B.buoy.position.x, B.buoy.position.z, 5, '#ff5a3a');
       // whatever the events have out there: a bottle, the cross on the treasure map, something chasing you
-      for (const m of DB.Events.marks) {
+      const extra = st.mode === 'dive' ? DB.Salvage.list.filter((s) => s.st === 'down').map((s) => ({ x: s.pos.x, z: s.pos.z, col: '#ffb052', label: '화물' })) : DB.Race.marks;
+      for (const m of DB.Events.marks.concat(extra)) {
         if (m.h !== undefined) { arrow(m.x, m.z, m.h, 14, m.col, true); to(m.x, m.z, p); rim(p); label(m.label, m.col); continue; }
         to(m.x, m.z, p); rim(p, 14);
         if (m.cross) { c.strokeStyle = m.col; c.lineWidth = 4; c.beginPath(); c.moveTo(p[0] - 8, p[1] - 8); c.lineTo(p[0] + 8, p[1] + 8); c.moveTo(p[0] + 8, p[1] - 8); c.lineTo(p[0] - 8, p[1] + 8); c.stroke(); }
@@ -212,9 +224,11 @@
       set($('miniLab'), 'text', cap);
     },
 
+    // points for a catch — also its price in coins
+    value(rec) { const sp = DB.Species[rec.key]; return sp.pts || Math.round(rec.kg * sp.score * (rec.method === 'chase' ? 1.5 : 1)); },
     // records a catch / find / sighting. method: rod | spear | chase | hand | watch. returns { pts, record, first }
     addCatch(rec) {
-      const sp = DB.Species[rec.key], pts = sp.pts || Math.round(rec.kg * sp.score * (rec.method === 'chase' ? 1.5 : 1));
+      const pts = this.value(rec);
       const b = this.log.best[rec.key] || (this.log.best[rec.key] = { n: 0, L: 0, kg: 0 });
       const first = b.n === 0, record = rec.kg > b.kg && b.n > 0, prev = JSON.parse(JSON.stringify(b)), wasNew = DB.Dex ? DB.Dex.fresh.has(rec.key) : false;
       b.n++; b.L = Math.max(b.L, rec.L); b.kg = Math.max(b.kg, rec.kg);
@@ -238,14 +252,26 @@
       }
       this.stat(); this.save();
     },
+    // the catch card, filled in for the end of a race
+    showRace(d) {
+      const g = DB.Voyage.GRADE[d.grade];
+      $('cName').textContent = d.grade < 3 ? `${g.name}메달` : '완주'; $('cEn').textContent = d.won ? '라이벌을 이겼습니다' : '라이벌이 먼저 들어왔습니다';
+      for (const [i, t] of ['기록', d.n ? `값 ×${g.mult}` : '상금', '좌표'].entries()) $('cL' + i).textContent = t;
+      $('cLen').textContent = d.time.toFixed(1) + '초'; $('cKg').textContent = '+' + d.coins.toLocaleString(); $('cPts').textContent = d.marks ? '+' + d.marks : '없음';
+      $('cBadge').style.display = d.best ? 'block' : 'none'; $('cBadge').textContent = '최고 기록';
+      $('cGo').textContent = d.marks ? '닻을 내리고(E) F로 잠수해 화물을 건지세요' : d.n ? '남은 좌표부터 건지세요' : '물고기를 실어야 인양 좌표를 받습니다';
+      $('card').style.display = 'block'; this.cardOn = true; set($('voy'), 'display', 'none');
+    },
     showCard(rec, info) {
       const sp = DB.Species[rec.key];
+      for (const [i, t] of ['LENGTH', 'WEIGHT', 'SCORE'].entries()) $('cL' + i).textContent = t;
+      $('cGo').textContent = '클릭하여 계속'; set($('voy'), 'display', 'none');
       $('cName').textContent = sp.name; $('cEn').textContent = sp.en;
       $('cLen').textContent = rec.L.toFixed(2) + ' m'; $('cKg').textContent = rec.kg.toFixed(rec.kg < 10 ? 2 : 1) + ' kg'; $('cPts').textContent = '+' + info.pts.toLocaleString();
       $('cBadge').style.display = info.record ? 'block' : 'none';
       $('cBadge').textContent = info.first ? 'NEW SPECIES' : 'NEW RECORD';
       $('card').style.display = 'block'; this.cardOn = true;
     },
-    hideCard() { $('card').style.display = 'none'; this.cardOn = false; },
+    hideCard() { $('card').style.display = 'none'; this.cardOn = false; set($('voy'), 'display', 'block'); },
   });
 })();

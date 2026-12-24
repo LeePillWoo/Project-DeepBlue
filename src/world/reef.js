@@ -164,6 +164,10 @@ void main(){
     float cone = smoothstep(uTorch.z, uTorch.y, dot(tl, uTorchDir));
     col += base.rgb * uTorch.x * cone * max(dot(N, -tl), 0.0) / (1.0 + td * td * 0.35) * exp(-uWC * td);
   }
+#ifdef SWIM
+  // water scatters light round a body: animals keep an edge and some belly when the sun is behind them
+  col += base.rgb * amb * 0.16 + amb * 0.05 * pow(1.0 - max(dot(-rd, N), 0.0), 3.0);
+#endif
   col += base.rgb * uEmis;
   col = waterFog(col, rd, dist, camDepth);
   gl_FragColor = vec4(col, 1.0);
@@ -208,6 +212,12 @@ void main(){
     g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
     return g;
   }
+  // living coral is dull at the foot and pale at the growing tips: a gradient in the vertex colours, over whatever tint the piece gets
+  function growth(g, y0, y1) {
+    const p = g.attributes.position, c = new Float32Array(p.count * 3), a = [0.42, 0.36, 0.34], b = [1.3, 1.24, 1.16];
+    for (let i = 0; i < p.count; i++) { const t = Math.pow(M.sat((p.getY(i) - y0) / (y1 - y0)), 1.4); for (let k = 0; k < 3; k++) c[i * 3 + k] = a[k] + (b[k] - a[k]) * t; }
+    g.setAttribute('color', new T.BufferAttribute(c, 3)); return g;
+  }
   function branchCoral(seed) {
     const r = M.rng(seed), parts = [];
     const grow = (p, dir, len, rad, depth) => {
@@ -219,13 +229,13 @@ void main(){
       } else parts.push(G.xf(new T.SphereGeometry(rad * 0.8, 5, 4), [end.x, end.y, end.z]));
     };
     for (let i = 0; i < 4; i++) grow(V3((r() - 0.5) * 0.14, -0.03, (r() - 0.5) * 0.14), V3((r() - 0.5) * 0.9, 1, (r() - 0.5) * 0.9).normalize(), 0.15 + r() * 0.08, 0.023, 3);
-    return G.merge(parts);
+    return growth(G.merge(parts), 0, 0.5);
   }
   function tableCoral(seed) {
     const r = M.rng(seed), pts = [[0.05, -0.05], [0.07, 0.22], [0.2, 0.33], [0.46, 0.37], [0.52, 0.4], [0.45, 0.425], [0.2, 0.43], [0, 0.42]].map((p) => new T.Vector2(p[0], p[1]));
     const g = new T.LatheGeometry(pts, 20), p = g.attributes.position;
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), k = 1 + 0.13 * Math.sin(a * 3 + r() * 0.3) + 0.07 * Math.sin(a * 7 + 1); p.setXYZ(i, x * k, p.getY(i) + Math.hypot(x, z) * 0.06 * Math.sin(a * 2), z * k); }
-    g.computeVertexNormals(); return g;
+    g.computeVertexNormals(); return growth(g, 0.05, 0.46);
   }
   function lumpCoral(seed) {
     const g = new T.SphereGeometry(1, 30, 22), p = g.attributes.position;      // indexed → smooth normals
@@ -331,6 +341,7 @@ void main(){
           c++;
         }
         im.count = c; im.frustumCulled = false; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
+        this.addCull(im);
         grp.add(im); return im;
       };
       const inRange = (x, z, rmax = this.radius + 8) => x * x + z * z < rmax * rmax && Math.hypot(x - this.wreck.x, z - this.wreck.z) > 13;
@@ -357,7 +368,7 @@ void main(){
         A.parts('dutch_ship_medium').forEach((part, pi) => {
           const mp = A.maps('dutch_ship_medium', part.mat);
           const mesh = new T.Mesh(A.geo('dutch_ship_medium', pi), UW.material({ map: mp.map, normalMap: mp.normalMap, normalFlip: -1, side: T.DoubleSide, tint: 0x9fb09a, detail: r2.map, detailScale: 0.35 }));
-          mesh.frustumCulled = false; ship.add(mesh);
+          ship.add(mesh);
         });
         const wx = this.wreck.x, wz = this.wreck.z; this.wreck.y = W.height(wx, wz);
         const keel = Math.min(...A.parts('dutch_ship_medium').filter((p) => p.bmax[1] - p.bmin[1] < 12).map((p) => p.bmin[1]));
@@ -382,8 +393,8 @@ void main(){
       // corals + plants
       const cmat = (extra) => UW.material(Object.assign({ detail: r2.map, detailScale: 2.4 }, extra));
       const palette = [0xc9a37a, 0xd3b24a, 0xc77d6b, 0x9cc08a, 0xd9c7a8, 0xb48aa0, 0xe0905a];
-      for (let v = 0; v < 3; v++) scatter(branchCoral(40 + v), cmat({}), 60, () => { const o = rnd() < 0.55 ? bommieSpot() : rockSpot(0.5)(); if (o) { o.s = 0.9 + rnd() * 1.9; o.sink = 0.02; o.tilt = 0.25; if (W.height(o.x, o.z) < -30) return null; } return o; }, palette);
-      for (let v = 0; v < 2; v++) scatter(tableCoral(60 + v), cmat({ side: T.DoubleSide }), 25, () => { const o = rnd() < 0.5 ? bommieSpot() : rockSpot(0.55)(); if (o) { o.s = 0.9 + rnd() * 1.8; o.sink = 0.02; o.tilt = 0.3; if (W.height(o.x, o.z) < -28) return null; } return o; }, [0xb9a57c, 0x9d8f77, 0xa9b78c, 0xc9b28c]);
+      for (let v = 0; v < 3; v++) scatter(branchCoral(40 + v), cmat({ vertexColors: true }), 60, () => { const o = rnd() < 0.55 ? bommieSpot() : rockSpot(0.5)(); if (o) { o.s = 0.9 + rnd() * 1.9; o.sink = 0.02; o.tilt = 0.25; if (W.height(o.x, o.z) < -30) return null; } return o; }, palette);
+      for (let v = 0; v < 2; v++) scatter(tableCoral(60 + v), cmat({ side: T.DoubleSide, vertexColors: true }), 25, () => { const o = rnd() < 0.5 ? bommieSpot() : rockSpot(0.55)(); if (o) { o.s = 0.9 + rnd() * 1.8; o.sink = 0.02; o.tilt = 0.3; if (W.height(o.x, o.z) < -28) return null; } return o; }, [0xb9a57c, 0x9d8f77, 0xa9b78c, 0xc9b28c]);
       for (let v = 0; v < 2; v++) scatter(lumpCoral(70 + v * 9), cmat({ detailScale: 1.3 }), A.has('fab_coral_stone') ? 0 : 80, () => { const o = rnd() < 0.4 ? bommieSpot() : rockSpot(0.45)(); if (o) { o.s = 0.35 + rnd() * 1.1; o.sink = 0.05 * o.s; o.tilt = 0.3; } return o; }, [0x9a8a55, 0x7d8a4c, 0xa37a5e, 0x8a6470, 0xb89a4e]);
       scatter(tubeSponge(81), cmat({ side: T.DoubleSide, detailScale: 5 }), 90, () => { const o = rnd() < 0.5 ? bommieSpot() : rockSpot(0.5)(); if (o) { o.s = 0.8 + rnd() * 1.3; o.sink = 0.0; o.tilt = 0.3; } return o; }, [0xa06ab0, 0xd9a03a, 0xd06a3a, 0xc8b060]);
       const fanTex = fanTexture();
@@ -412,6 +423,37 @@ void main(){
       this.buildHullTwin();
     },
 
+    // The reef is some 3,000 scattered pieces and seven million triangles; the water hides anything past ~45 m and most of the rest is
+    // behind you. Each scattered mesh keeps its full list here, and only the pieces in view and near enough to make out are drawn.
+    addCull(im) {
+      const n = im.count; if (!n) return;
+      im.geometry.computeBoundingSphere(); const bs = im.geometry.boundingSphere, m = new T.Matrix4(), c = V3(), sph = new Float32Array(n * 4);
+      for (let i = 0; i < n; i++) { im.getMatrixAt(i, m); c.copy(bs.center).applyMatrix4(m); sph.set([c.x, c.y, c.z, bs.radius * m.getMaxScaleOnAxis()], i * 4); }
+      (this.culled = this.culled || []).push({ im, n, sph, mat: im.instanceMatrix.array.slice(0, n * 16), col: im.instanceColor ? im.instanceColor.array.slice(0, n * 3) : null });
+    },
+    cull(camera) {
+      const f = this._fr || (this._fr = new T.Frustum()), pm = this._pm || (this._pm = new T.Matrix4()), P = camera.position;
+      pm.copy(camera.matrixWorld).invert().premultiply(camera.projectionMatrix); f.setFromProjectionMatrix(pm);
+      const pl = f.planes, side = this._side || (this._side = new Float32Array(20)); for (let i = 0; i < 5; i++) { const q = pl[i]; side.set([q.normal.x, q.normal.y, q.normal.z, q.constant], i * 4); }
+      let shown = 0;
+      for (const k of this.culled || []) {
+        const A = k.im.instanceMatrix.array, C = k.col && k.im.instanceColor.array, S = k.sph; let c = 0;
+        for (let i = 0; i < k.n; i++) {
+          const o = i * 4, x = S[o], y = S[o + 1], z = S[o + 2], r = S[o + 3], dx = x - P.x, dy = y - P.y, dz = z - P.z, far = Math.min(12 + r * 45, 50) + r;
+          if (dx * dx + dy * dy + dz * dz > far * far) continue;
+          let out = false; for (let p = 0; p < 20 && !out; p += 4) out = side[p] * x + side[p + 1] * y + side[p + 2] * z + side[p + 3] < -r - 0.4;
+          if (out) continue;
+          for (let e = 0; e < 16; e++) A[c * 16 + e] = k.mat[i * 16 + e];
+          if (C) { C[c * 3] = k.col[i * 3]; C[c * 3 + 1] = k.col[i * 3 + 1]; C[c * 3 + 2] = k.col[i * 3 + 2]; }
+          c++;
+        }
+        k.im.count = c; k.im.visible = c > 0; shown += c;
+        if (c) { k.im.instanceMatrix.needsUpdate = true; if (C) k.im.instanceColor.needsUpdate = true; }
+      }
+      if (this.ship) this.ship.visible = Math.hypot(P.x - this.wreck.x, P.z - this.wreck.z) < 75;
+      this.shown = shown;
+    },
+
     // the boat seen from below uses submerged shading: twin meshes that follow the hull
     buildHullTwin() {
       const B = DB.Boat, mats = B.mats, twin = (this.hull = new T.Group());
@@ -433,6 +475,7 @@ void main(){
       // anchor rode: bow chock → seabed
       const B = DB.Boat, bow = this._bow || (this._bow = V3()); bow.set(0, 0.6, -5.3).applyMatrix4(B.group.matrixWorld);
       const ax = B.anchor.x + 3, az = B.anchor.z - 16, ay = DB.World.height(ax, az);
+      this.cull(camera);
       this.rope.position.copy(bow); this.rope.scale.set(ax - bow.x, bow.y - ay, az - bow.z);
     },
   });

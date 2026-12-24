@@ -5,7 +5,7 @@
   'use strict';
   const DB = window.DB, T = THREE, M = DB.M;
   const V3 = (x, y, z) => new T.Vector3(x, y, z), Q = () => new T.Quaternion();
-  const S = V3(), E0 = V3(), H0 = V3(), E = V3(), dT = V3(), P = V3(), a0 = V3(), a1 = V3(), tg = V3(), q = Q(), pq = Q(), dq = Q(), UP = V3(0, 1, 0);
+  const S = V3(), E0 = V3(), H0 = V3(), E = V3(), dT = V3(), P = V3(), a0 = V3(), a1 = V3(), tg = V3(), tU = V3(), tB = V3(), tX = V3(), tP = V3(), q = Q(), pq = Q(), dq = Q(), UP = V3(0, 1, 0);
   // boat-local posts. yaw: 0 faces aft, PI faces the bow. deck = where the angler stands (under Boat.eyeLocal), turned to wherever she is looking
   const POST = { deck: { x: -0.3, z: 2.5, yaw: -0.3 }, helm: { x: 0.92, z: -0.33, yaw: Math.PI }, roof: { x: 0, y: 2.17, z: -2.85, yaw: Math.PI - 0.5 } };      // roof: on the cabin top, for the title screen
 
@@ -27,6 +27,32 @@
     aim(arm, a0.subVectors(E0, S), a1.subVectors(E, S), k);
     fore.getWorldPosition(E0); hand.getWorldPosition(H0);
     aim(fore, a0.subVectors(H0, E0), a1.copy(S).addScaledVector(dT, d).sub(E0), k);
+  }
+
+  // ---- hands. After the arm has been placed, the hand itself is turned so the pole lies across the palm, and the fingers are closed on it.
+  const f0 = V3(), l0 = V3(), n0 = V3(), f1 = V3(), l1 = V3(), n1 = V3(), W0 = V3(), mA = new T.Matrix4(), mB = new T.Matrix4(), qA = Q(), qB = Q();
+  const turn = (bone, axis, ang, k) => { q.setFromAxisAngle(axis, ang * k); bone.parent.getWorldQuaternion(pq); bone.quaternion.premultiply(dq.copy(pq).invert().multiply(q).multiply(pq)); };
+  // thumb: unit vector along the pole, the way the thumb points; back: unit vector from the grip toward the forearm (perpendicular to thumb)
+  function palmTo(b, S_, thumb, back, k) {
+    const hand = b[S_ + 'Hand']; hand.getWorldPosition(W0);
+    f0.copy(b[S_ + 'HandMiddle1'].getWorldPosition(f0)).sub(W0).normalize();
+    b[S_ + 'HandPinky1'].getWorldPosition(l0).sub(b[S_ + 'HandIndex1'].getWorldPosition(n0)); l0.addScaledVector(f0, -l0.dot(f0)).normalize(); n0.crossVectors(f0, l0);
+    f1.copy(back).negate(); l1.copy(thumb).negate(); n1.crossVectors(f1, l1);
+    qA.setFromRotationMatrix(mA.makeBasis(f0, l0, n0)); qB.setFromRotationMatrix(mB.makeBasis(f1, l1, n1));
+    q.copy(qB).multiply(qA.invert()); hand.parent.getWorldQuaternion(pq); dq.copy(pq).invert().multiply(q).multiply(pq).multiply(hand.quaternion); hand.quaternion.slerp(dq, k); hand.updateMatrixWorld(true);
+  }
+  // close the fingers. Bones we turned are put back first: the mixer leaves a bone alone while its clip holds it still, so turns would pile up
+  const CURL = [0.95, 1.15, 0.7], held = new Map();
+  function release() { for (const [bone, h] of held) if (bone.quaternion.equals(h.set)) bone.quaternion.copy(h.rest); held.clear(); }
+  function grip(b, S_, k) {
+    const right = S_ === 'Right', hand = b[S_ + 'Hand']; hand.updateMatrixWorld(true);
+    b[S_ + 'HandPinky1'].getWorldPosition(l1).sub(b[S_ + 'HandIndex1'].getWorldPosition(f1)).normalize(); if (right) l1.negate();
+    for (const F of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) for (let j = 0; j < 3; j++) {
+      const bone = b[S_ + 'Hand' + F + (j + 1)]; if (!bone) continue;
+      const h = { rest: bone.quaternion.clone(), set: null };
+      if (F === 'Thumb') turn(bone, l1, j ? 0.35 : 0.15, k); else turn(bone, l1, CURL[j], k);
+      bone.updateMatrixWorld(true); h.set = bone.quaternion.clone(); held.set(bone, h);
+    }
   }
 
   const Crew = (DB.Crew = {
@@ -59,6 +85,7 @@
       this.cheerT = Math.max(this.cheerT - dt, 0);
       const dance = !moving && !target && (party || this.cheerT > 0) ? 1 : 0, want = { walk: moving ? 1 : 0, dance, idle: moving || dance ? 0 : 1 };
       for (const k in want) { this.w[k] = M.damp(this.w[k], want[k], 7, dt); ch.actions[k].setEffectiveWeight(this.w[k]); }
+      release();
       ch.mixer.update(dt);
       ch.group.updateMatrixWorld(true);
       // at the helm: hands on the wheel, which turns with the rudder
@@ -70,6 +97,7 @@
           B.wheel.localToWorld(tg.set(Math.sin(ang) * 0.185, Math.cos(ang) * 0.185, 0.035));
           P.set(side * 0.9, -1, 0.25).transformDirection(B.group.matrixWorld);
           reach(arm, fore, hand, tg, a0.copy(P), hk);
+          grip(b, side > 0 ? 'Right' : 'Left', hk);
         }
       }
       // fishing, seen from outside: both hands on the rod (left on the fore grip, right on the crank), elbows down and out
@@ -79,7 +107,11 @@
         for (const [side, arm, fore, hand, which] of [[1, b.RightArm, b.RightForeArm, b.RightHand, 1], [-1, b.LeftArm, b.LeftForeArm, b.LeftHand, 0]]) {
           F.gripWorld(which, tg);
           P.set(side * 0.7, -1, -0.35).applyQuaternion(ch.group.getWorldQuaternion(q));
-          reach(arm, fore, hand, tg, a0.copy(P), rk);
+          // the wrist goes behind the pole, not on it: back along the forearm and out by the thickness of the palm
+          const th = F.gripAxis(which, tU), Rg = which ? 0.0125 : 0.0172; arm.getWorldPosition(tB); tB.y -= 0.34; tB.sub(tg); tB.addScaledVector(th, -tB.dot(th)).normalize();
+          tX.crossVectors(th, tB); if (side < 0) tX.negate();
+          reach(arm, fore, hand, tP.copy(tg).addScaledVector(tX, Rg + 0.018).addScaledVector(tB, 0.078), a0.copy(P), rk);
+          palmTo(b, side > 0 ? 'Right' : 'Left', th, tB, rk); grip(b, side > 0 ? 'Right' : 'Left', rk);
         }
       }
       // into the turn when driving

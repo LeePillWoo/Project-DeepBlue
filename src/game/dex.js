@@ -58,6 +58,7 @@
         // frame it: fish are long and seen side-on (width decides); everything else is roughly round and seen from above
         const th = (cam.fov * Math.PI) / 360, r = Math.max(size.x, size.y, size.z) * 0.5;
         const need = fish ? Math.max(size.y * 0.5 + 0.3 * size.z, (size.x * 0.5) / cam.aspect) / Math.tan(th) * 1.18 + size.z * 0.5 : (r * 1.12) / Math.tan(th);
+        cam.far = Math.max(60, need * 2); cam.near = cam.far / 3000; cam.updateProjectionMatrix();      // the ghost ship and the serpent are framed from over 60 m away
         cam.position.copy(ctr).addScaledVector(dir, need); cam.lookAt(ctr);
         renderer.setRenderTarget(rt); renderer.render(scene, cam);
         renderer.readRenderTargetPixels(rt, 0, 0, W, H, buf);

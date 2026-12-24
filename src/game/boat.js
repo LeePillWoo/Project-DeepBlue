@@ -454,7 +454,8 @@
       this.throttle = M.damp(this.throttle, th, th === 0 ? 1.8 : 2.6, dt);
       this.rudder = M.damp(this.rudder, st, 4.5, dt);
       const u = this.u;
-      const aT = this.throttle * (this.throttle > 0 ? 7.0 : 3.2) * (this.air > 0.12 ? 0.2 : 1);      // the props bite air when the hull leaves the water
+      const push = 7.0 * (1 + 0.08 * DB.Voyage.lvl('engine')) * (ctl && ctl.boost ? 1.55 : 1);
+      const aT = this.throttle * (this.throttle > 0 ? push : 3.2) * (this.air > 0.12 ? 0.2 : 1);      // the props bite air when the hull leaves the water
       // coasting (engines cut, waiting to anchor): the hull squats and drags hard, and the swell must not keep her surfing
       const aD = ctl ? -(0.2 * u + 0.022 * u * Math.abs(u)) : -(0.9 * u + 0.04 * u * Math.abs(u));
       this.u += (aT + aD - 9.81 * this.slopeFwd * (ctl ? 0.7 : 0.1)) * dt;      // under power she slows climbing a face and surfs down the back

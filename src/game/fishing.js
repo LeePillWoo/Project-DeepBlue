@@ -7,95 +7,8 @@
   const V3 = (x, y, z) => new T.Vector3(x, y, z);
   const YAX = V3(0, 1, 0);
 
-  // ------------------------------------------------------------------ shared arm rig (also used by the speargun)
-  function capBetween(a, b, r, seg = 8) {
-    const d = b.clone().sub(a), len = d.length(), g = new T.CapsuleGeometry(r, len, 4, seg);
-    g.applyQuaternion(new T.Quaternion().setFromUnitVectors(YAX, d.normalize()));
-    g.translate((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2);
-    return g;
-  }
-  function mirrorY(geo) {     // mirror + restore winding (non-indexed)
-    const g = geo.clone(); g.scale(1, -1, 1);
-    for (const name of ['position', 'normal', 'uv', 'color']) {
-      const a = g.attributes[name]; if (!a) continue;
-      const n = a.itemSize, arr = a.array;
-      for (let i = 0; i < a.count; i += 3) for (let c = 0; c < n; c++) { const t = arr[(i + 1) * n + c]; arr[(i + 1) * n + c] = arr[(i + 2) * n + c]; arr[(i + 2) * n + c] = t; }
-    }
-    return g;
-  }
-  // right hand wrapped around a pole along +Y (thumb toward +Y), back of the hand on +X, wrist toward +Z
-  // bare = a woman's bare hand (slimmer fingers, painted nails, no cuff) instead of a glove
-  function handGeo(Rg, cF = 0x17181b, cB = 0x1c1d21, cK = 0x33363c, cS = 0x09090b, bare = false) {
-    const parts = [], fr = [0.0102, 0.0106, 0.0099, 0.0088].map((r) => r * (bare ? 0.8 : 1)), fy = [0.0348, 0.0118, -0.0112, -0.0328];
-    for (let i = 0; i < 4; i++) {
-      const Rf = Rg + fr[i] * 0.9;
-      const pts = [-8, -86, -157, -222 + i * 5].map((a) => V3(Math.cos((a * Math.PI) / 180) * Rf, fy[i], Math.sin((a * Math.PI) / 180) * Rf));
-      for (let k = 0; k < 3; k++) parts.push(G.tint(capBetween(pts[k], pts[k + 1], fr[i] * (1 - k * 0.07), 10), cF));
-      parts.push(G.tint(G.xf(G.sph(fr[i] * (bare ? 1.08 : 1.3), 12, 10), [pts[0].x + 0.0035, pts[0].y, pts[0].z + 0.002]), cK));       // knuckle
-      if (bare) { const d = pts[3].clone().sub(pts[2]).normalize(), o = pts[3].clone().multiplyScalar(1 + (fr[i] * 0.62) / pts[3].length()); parts.push(G.tint(G.xf(G.sph(1, 8, 6), [o.x + d.x * 0.002, o.y, o.z + d.z * 0.002], [0, Math.atan2(-o.z, o.x), 0], [fr[i] * 0.35, fr[i] * 0.72, fr[i] * 0.95]), cS)); }      // nail
-    }
-    // back of the hand: tapered dome instead of a slab
-    const dome = G.sph(1, 24, 16), dp = dome.attributes.position;
-    for (let i = 0; i < dp.count; i++) {
-      const x = dp.getX(i), y = dp.getY(i), z = dp.getZ(i), t = z * 0.5 + 0.5;
-      dp.setXYZ(i, Rg + 0.0155 + x * 0.0165 * (1 - 0.12 * t), y * 0.0485 * (1 - 0.24 * t), 0.041 + z * 0.056);
-    }
-    dome.computeVertexNormals(); parts.push(G.tint(dome, cB));
-    parts.push(G.tint(G.xf(G.sph(1, 16, 10), [Rg + 0.0275, 0, 0.012], null, [0.0065, 0.036, 0.02]), cK));                  // knuckle guard
-    // thumb + thenar
-    const tA = V3(Rg + 0.012, 0.045, 0.056), tB = V3(Rg * 0.35, 0.058, Rg + 0.014), tC = V3(-(Rg + 0.003), 0.052, Rg * 0.35);
-    parts.push(G.tint(capBetween(tA, tB, 0.0122, 10), cF), G.tint(capBetween(tB, tC, 0.0108, 10), cF), G.tint(G.xf(G.sph(0.0175, 12, 10), [tA.x - 0.002, tA.y - 0.006, tA.z + 0.008]), cB));
-    if (bare) parts.push(G.tint(G.xf(G.cyl(0.027, 0.0255, 0.05, 20), [Rg + 0.0155, 0, 0.1], [Math.PI / 2, 0, 0], [1, 1, 1.3]), cB));      // wrist
-    else {      // cuff + strap
-      parts.push(G.tint(G.xf(G.cyl(0.0325, 0.0285, 0.06, 20), [Rg + 0.0155, 0, 0.104], [Math.PI / 2, 0, 0], [1, 1, 1.42]), cB));
-      parts.push(G.tint(G.xf(G.cyl(0.0335, 0.0335, 0.016, 20), [Rg + 0.0155, 0, 0.098], [Math.PI / 2, 0, 0], [1, 1, 1.4]), cS));
-    }
-    return G.merge(parts);
-  }
-  const foreBare = (() => { const g = new T.CylinderGeometry(0.041, 0.0255, 1, 22, 6, true); g.translate(0, 0.5, 0); g.scale(1, 1, 1.22); return G.merge([g]); })();      // unit-length bare forearm along +Y (wrist at 0)
-  const foreGeo = (() => {      // unit-length sleeve along +Y (wrist at 0) with soft folds, cuff at the wrist end
-    const g = new T.CylinderGeometry(0.049, 0.0335, 1, 22, 16, true); g.translate(0, 0.5, 0);
-    const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const y = p.getY(i), a = Math.atan2(p.getZ(i), p.getX(i));
-      const k = 1 + 0.04 * Math.sin(y * 29 + Math.sin(a * 2) * 1.4) * (0.35 + 0.65 * Math.pow(Math.sin(a + y * 3.5), 2)) + 0.02 * Math.sin(a * 3 + y * 9);
-      p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k * 1.26);
-    }
-    g.computeVertexNormals();
-    const cuff = G.xf(G.torus(0.0345, 0.0065, 8, 22), [0, 0.014, 0], [Math.PI / 2, 0, 0], [1, 1.26, 1]);
-    return G.merge([g, cuff]);
-  })();
-
-  const SKIN = 0xd9a685, NAIL = 0xc23a4a;
-  // wet: neoprene for the dive. 'bare': the skipper's own arms
-  function armMaterials(wet) {
-    if (wet === 'bare') return { sleeve: new T.MeshStandardMaterial({ color: SKIN, roughness: 0.55 }), glove: new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.55 }), bare: true };
-    const A = DB.Assets, jersey = A && A.texSet('jersey_melange'), fleece = A && A.texSet('knitted_fleece');
-    const rep = (t, x, y) => { if (!t) return null; const c = t.clone(); c.repeat.set(x, y); c.needsUpdate = true; return c; };
-    const sleeve = new T.MeshStandardMaterial({ color: wet ? 0x0b0c0e : 0x2c3852, roughness: wet ? 0.5 : 0.95, map: !wet && jersey ? rep(jersey.map, 3, 5) : null, normalMap: jersey ? rep(wet ? fleece.normalMap : jersey.normalMap, wet ? 7 : 3, wet ? 12 : 5) : null, normalScale: new T.Vector2(wet ? 0.5 : 1, wet ? -0.5 : -1) });
-    const glove = new T.MeshStandardMaterial({ vertexColors: true, roughness: wet ? 0.55 : 0.82, normalMap: fleece ? rep(fleece.normalMap, 3, 3) : null, normalScale: new T.Vector2(0.9, -0.9) });
-    return { sleeve, glove };
-  }
-
-  function Arm(left, Rg, mats) {
-    const hg = mats.bare ? handGeo(Rg, SKIN, SKIN, 0xd09a7c, NAIL, true) : handGeo(Rg);
-    this.hand = new T.Mesh(left ? mirrorY(hg) : hg, mats.glove);
-    this.fore = new T.Mesh(mats.bare ? foreBare : foreGeo, mats.sleeve);
-    if (mats.bare && left) { const bangle = new T.Mesh(G.xf(G.torus(0.031, 0.0028, 8, 24), [Rg + 0.0155, 0, 0.128], null, [1, 1.3, 1]), new T.MeshStandardMaterial({ color: 0xd8b04a, metalness: 1, roughness: 0.25 })); this.hand.add(bangle); }
-    this.hand.castShadow = this.fore.castShadow = true;
-    this.Rg = Rg; this.group = new T.Group(); this.group.add(this.hand, this.fore);
-  }
+  const { Arm, armMaterials } = DB.Rig;      // hands.js
   const _x = V3(), _y = V3(), _z = V3(), _w = V3(), _d = V3(), _m = new T.Matrix4();
-  // grip point, pole axis (thumb direction) and elbow position, all in the parent's space
-  const ax = V3(), ay = V3(), az = V3(), aw = V3(), ad = V3(), am4 = new T.Matrix4();      // private: callers may pass the shared temporaries
-  Arm.prototype.pose = function (grip, axis, elbow) {
-    ay.copy(axis).normalize(); az.copy(elbow).sub(grip); az.addScaledVector(ay, -az.dot(ay)).normalize(); ax.crossVectors(ay, az);
-    this.hand.quaternion.setFromRotationMatrix(am4.makeBasis(ax, ay, az)); this.hand.position.copy(grip);
-    aw.set(this.Rg + 0.0165, 0, 0.112).applyQuaternion(this.hand.quaternion).add(grip);
-    ad.copy(elbow).sub(aw); const len = ad.length();
-    this.fore.position.copy(aw); this.fore.quaternion.setFromUnitVectors(YAX, ad.normalize()); this.fore.scale.set(1, len, 1);
-  };
-  DB.Rig = { Arm, armMaterials, capBetween, handGeo };
 
   // ------------------------------------------------------------------ rod
   const ROD_LEN = 1.86, BLANK_Y0 = 0.22, NS = 30, RS = 8;
@@ -152,7 +65,7 @@
       this.guides = GUIDES.map((s, k) => { const r = M.lerp(0.0115, 0.0036, k / (GUIDES.length - 1)); const g = new T.Mesh(G.torus(r, Math.max(r * 0.16, 0.0009), 6, 18), mat.steel); g.userData = { s, r }; base.add(g); return g; });
       this.curve = []; for (let i = 0; i <= NS; i++) this.curve.push({ p: V3(), t: V3(), u: V3() });
       // arms
-      const am = armMaterials('bare');
+      const am = armMaterials();
       this.armL = new Arm(true, 0.0172, am); this.armR = new Arm(false, 0.0125, am);
       base.add(this.armL.group, this.armR.group);
       // lure + line (world space)
@@ -175,6 +88,8 @@
       if (which === 0) out.set(0, 0.145, 0); else out.set(0.075, 0.03 + Math.cos(this.crank) * 0.066, 0.06 + Math.sin(this.crank) * 0.066);
       return this.base.localToWorld(out);
     },
+    // which way the thumb points along each grip: the fore hand's toward the tip, the cranking hand's toward the reel
+    gripAxis(which, out) { return (which === 0 ? out.set(0, 1, 0) : out.set(-1, 0, 0)).transformDirection(this.base.matrixWorld); },
     setActive(on) { this.active = on; this.rig.visible = on; this.lure.visible = on && this.state !== 'fight' && this.state !== 'trophy'; this.line.mesh.visible = on; if (this.fish) this.fish.mesh.visible = on; },
 
     // place the rod in camera space (yaw/pitch offsets in radians) and bend it toward `loadDir` (rod-local) by angle `bend`
@@ -223,13 +138,14 @@
       let tbl = deep ? [['marlin', 26], ['sailfish', 22], ['tuna', 26], ['mahi', 26]] : [['amberjack', 34], ['seabream', 34], ['grouper', 22], ['mahi', 10]];
       // in a storm the big, stubborn ones come up to feed
       if (DB.Weather.stormy) tbl = deep ? [['swordfish', 42], ['jewfish', 24], ['tuna', 18], ['marlin', 16]] : [['gt', 48], ['jewfish', 22], ['amberjack', 16], ['grouper', 14]];
+      else if (deep && DB.Voyage.lvl('reel') >= 2) tbl.push(['swordfish', 14]);
       let r = Math.random() * tbl.reduce((a, t) => a + t[1], 0);
       for (const [k, w] of tbl) { if ((r -= w) <= 0) return k; }
       return tbl[0][0];
     },
 
     hook(key) {
-      const ind = DB.Fish.roll(key || this.pickSpecies(this.lurePos.x, this.lurePos.z)), sp = ind.sp;
+      const ind = DB.Fish.roll(key || this.pickSpecies(this.lurePos.x, this.lurePos.z), Math.random, 1.8 - 0.35 * DB.Voyage.lvl('reel')), sp = ind.sp;
       const f = DB.Fish.get(ind.key), mesh = new T.Mesh(f.geo, DB.Fish.surfaceMaterial(ind.key));
       mesh.scale.setScalar(ind.L); mesh.castShadow = true; mesh.rotation.order = 'YZX'; this.scene.add(mesh);
       const dx = this.lurePos.x - this.tip.x, dz = this.lurePos.z - this.tip.z;
@@ -404,7 +320,7 @@
       // crank + arms
       this.crank += cranking * dt * 11; this.handle.rotation.x = this.crank;
       const iv = this._ib || (this._ib = new T.Matrix4()); iv.copy(this.base.matrix).invert();
-      this.armL.pose(_x.set(0, 0.145, 0), YAX, _z.copy(this.elL).applyMatrix4(iv));
+      this.armL.pose(_x.set(0, 0.145, 0), _y.set(0, -1, 0), _z.copy(this.elL).applyMatrix4(iv));
       const kn = _x.set(0.045 + 0.03, 0.03 + Math.cos(this.crank) * 0.066, 0.06 + Math.sin(this.crank) * 0.066);
       this.armR.pose(kn, _y.set(-1, 0, 0), _z.copy(this.elR).applyMatrix4(iv));
       this.base.updateMatrixWorld(true);
@@ -425,7 +341,7 @@
     fightStep(dt, reel) {
       const f = this.fish, sp = f.sp, O = DB.Ocean, out = this._fo || (this._fo = {});
       let T_ = this.tension, pull = 0.2, shake = 0;
-      const reelRate = 3.6 * (1 - 0.75 * T_ * T_);
+      const gear = DB.Voyage.lvl('reel'), reelRate = 3.6 * (1 + 0.12 * gear) * (1 - 0.75 * T_ * T_);
       // Rod work. Pumping: raising the rod drags the fish toward the boat (PUMP metres for a full sweep, if it lets itself be dragged);
       // lowering it gives that line back unless it is reeled in on the way down — and cranking only really gains line while the rod is coming down.
       // Cushion: a raised rod bends and takes the shocks; pointed at the fish, or hauled right back, it cannot.
@@ -506,7 +422,7 @@
       this.fishOff = M.wrapPi(Math.atan2(f.pos.x - this.tip.x, f.pos.z - this.tip.z) - Math.atan2(fw.x, fw.z));     // how far off-axis the fish is (the view eases toward it)
       out.yaw = M.clamp(this.fishOff, -0.4, 0.4);
       out.pitch = M.lerp(-0.3, 0.78, rodA) + shake * 0.5 + (f.jump ? 0.06 : 0); out.load = 0.12 + 0.88 * Math.min(T_, 1); out.slack = Math.max(0.5 - T_ * 2.2, 0); out.crank = reel ? (1 - 0.6 * T_) * (0.5 + Math.min(down * 1.5, 1)) : 0;
-      if (this.over > 2.0 || f.D > 310) this.endFight('snap');
+      if (this.over > 2.0 + 0.6 * gear || f.D > 310) this.endFight('snap');
       else if (this.slack > 4.0) this.endFight('lost');
       else if (f.D < 5.6 && !f.jump && f.mode !== 'run') { this.state = 'landing'; this.landT = 0; DB.emit('landing', f); }
       return out;
