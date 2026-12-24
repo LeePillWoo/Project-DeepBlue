@@ -35,7 +35,6 @@ export const MODELS = [
   { name: 'fishermans_hat', out: 'props', res: '1k', tex: T1 },
   { name: 'ocean_buoy', out: 'props', res: '1k', tex: T2 },
   // ---- reef: underwater set
-  { name: 'rock_moss_set_01', out: 'reef', res: '2k', split: true, tex: { diff: 2048, nor: 2048, orm: 1024 } },
   { name: 'rock_moss_set_02', out: 'reef', res: '2k', split: true, tex: { diff: 2048, nor: 2048, orm: 1024 } },
   { name: 'dutch_ship_medium', out: 'reef', res: '2k', skip: /sails/i, tex: { diff: 2048, nor: 1024, orm: 1024 } },
   { name: 'lambis_shell', out: 'reef', res: '1k', tex: T1 },

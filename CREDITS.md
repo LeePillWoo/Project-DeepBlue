@@ -61,7 +61,6 @@ Personal 등급으로 받은 것은 개인·연 매출 10만 달러 이하 팀�
 - [plastic_thermos](https://polyhaven.com/a/plastic_thermos)
 - [fishermans_hat](https://polyhaven.com/a/fishermans_hat)
 - [ocean_buoy](https://polyhaven.com/a/ocean_buoy)
-- [rock_moss_set_01](https://polyhaven.com/a/rock_moss_set_01)
 - [rock_moss_set_02](https://polyhaven.com/a/rock_moss_set_02)
 - [dutch_ship_medium](https://polyhaven.com/a/dutch_ship_medium)
 - [lambis_shell](https://polyhaven.com/a/lambis_shell)
@@ -74,7 +73,7 @@ Personal 등급으로 받은 것은 개인·연 매출 10만 달러 이하 팀�
 ## Blender Studio — Human Base Meshes v1.4.1 (CC0)
 
 - [Body Female - Realistic](https://download.blender.org/demo/asset-bundles/human-base-meshes/) — Dan Ulrich · 1인칭 팔(맨손·잠수 장갑)과 잠수하는 몸의 바탕. 라이선스는 묶음 파일(.blend) 안의 에셋 정보에 CC0 로 적혀 있습니다.
-- 잠수 장비(조끼·공기통·호흡기·마스크·오리발 등)와 작살총은 `tools/blender` 의 스크립트로 직접 만든 것입니다.
+- 잠수 장비(조끼·공기통·호흡기·마스크·오리발 등), 작살총, 플레이어 보트, 만타가오리, 리프의 산호·해초·바위 일부는 `tools/blender` 의 스크립트로 직접 만든 것입니다.
 
 ## 코드
 

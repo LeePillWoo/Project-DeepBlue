@@ -96,7 +96,7 @@ def bake(low, high, size, kind, path, cage=0.002, ray=0.006, quality=84, margin=
     return 'data:image/webp;base64,' + base64.b64encode(open(path, 'rb').read()).decode()
 
 
-def part(ob, name, bones=None, col=None, color_fn=None):
+def part(ob, name, bones=None, col=None, color_fn=None, uv1=None):
     """Mesh object -> the game's packed part (y up, glTF UVs). Vertices are split where normals or UVs differ."""
     me = ob.data; me.calc_loop_triangles()
     nl = len(me.loops); vi = np.empty(nl, np.int64); me.loops.foreach_get('vertex_index', vi)
@@ -105,8 +105,9 @@ def part(ob, name, bones=None, col=None, color_fn=None):
         uv = np.empty(nl * 2); me.uv_layers.active.data.foreach_get('uv', uv); uv = uv.reshape(-1, 2)
     else:
         uv = np.zeros((nl, 2))
+    if uv1: w1 = np.empty(nl * 2); me.uv_layers[uv1].data.foreach_get('uv', w1); w1 = w1.reshape(-1, 2)      # a second UV set, 0..1
     tri = np.empty(len(me.loop_triangles) * 3, np.int64); me.loop_triangles.foreach_get('loops', tri)
-    key = np.concatenate([vi[:, None], np.round(ln * 64).astype(np.int64), np.round(uv * 16384).astype(np.int64)], 1)
+    key = np.concatenate([vi[:, None], np.round(ln * 64).astype(np.int64), np.round(uv * 16384).astype(np.int64)] + ([np.round(w1 * 16384).astype(np.int64)] if uv1 else []), 1)
     _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); inv = inv.ravel()
     mw = np.array(ob.matrix_world); P = coords(me)[vi[first]] @ mw[:3, :3].T + mw[:3, 3]; N = ln[first] @ np.linalg.inv(mw[:3, :3]); N /= np.linalg.norm(N, axis=1)[:, None] + 1e-12; U = uv[first].copy(); U[:, 1] = 1 - U[:, 1]
     P = np.stack([P[:, 0], P[:, 2], -P[:, 1]], 1); N = np.stack([N[:, 0], N[:, 2], -N[:, 1]], 1)
@@ -123,6 +124,7 @@ def part(ob, name, bones=None, col=None, color_fn=None):
         q = np.round(w * 255).astype(int); q[:, 0] += 255 - q.sum(1)
         if J.shape[1] < 4: J = np.pad(J, ((0, 0), (0, 4 - J.shape[1]))); q = np.pad(q, ((0, 0), (0, 4 - q.shape[1])))
         o['ji'] = b64(J.astype(np.uint8)); o['jw'] = b64(q.astype(np.uint8))
+    if uv1: q1 = w1[first].copy(); q1[:, 1] = 1 - q1[:, 1]; o['uv1'] = b64(np.round(np.clip(q1, 0, 1) * 65535).astype('<u2'))
     if col is not None: o['col'] = b64(np.round(np.clip(col[vi[first]], 0, 1) * 255).astype(np.uint8))
     print('PART', name, 'verts', n, 'tris', o['tris'])
     return o

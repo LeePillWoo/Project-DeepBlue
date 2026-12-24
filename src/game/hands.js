@@ -89,7 +89,7 @@
   // grip: a radius, or the options of solve()
   function Arm(left, grip, mats) {
     const S = (this.S = side(left)), o = typeof grip === 'number' ? { r: grip } : grip; this.left = left; this.r = o.r;
-    if (mats.model === 'rig_glove' && o.pad === undefined) o.pad = 0.0016;
+    this.pad = mats.model === 'rig_glove' ? 0.0016 : 0; this.kept = {}; this.grip = { C: V3(), inv: new T.Matrix4() };
     this.group = new T.Group(); this.bones = S.bones.map((n) => { const b = new T.Bone(); b.name = n; return b; });
     const rest = [S.shoulder, S.elbow, V3(), V3()]; this.rest = rest;
     S.bones.forEach((n, i) => {
@@ -104,12 +104,22 @@
     if (mats.model === 'rig_bare' && left) { const bangle = new T.Mesh(DB.G.torus(0.0275, 0.0019, 8, 40), new T.MeshStandardMaterial({ color: 0xd8b04a, metalness: 1, roughness: 0.25 })); bangle.rotation.set(Math.PI / 2 + 0.12, 0, 0); bangle.scale.set(0.96, 1.12, 1); bangle.position.set(-0.002, 0.034, 0); bangle.castShadow = true; this.fore.add(bangle); }
     this.shoulder = null; this.close(o);
   }
+  // Grips are solved once and kept; every frame the hand is a blend of them. 'loose' is the same hand with the fingers let go a little.
+  Arm.prototype.learn = function (name, o) {
+    if (this.pad && o.pad === undefined) o.pad = this.pad;
+    const g = solve(this.left, o), b = [], q = Q();
+    for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) { const w = g.rot[`f${i}${k}`]; b.push(k ? q.copy(g.rot[`f${i}${k - 1}`]).invert().multiply(w).clone() : w.clone()); }
+    return (this.kept[name] = { C: g.C, q: Q().setFromRotationMatrix(g.inv), b });
+  };
   Arm.prototype.close = function (o) {
-    const g = (this.grip = solve(this.left, o)), F = this.S.F, q = Q();
-    for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) {
-      const b = this.bones[4 + i * 3 + k], w = g.rot[`f${i}${k}`];
-      if (k) { q.copy(g.rot[`f${i}${k - 1}`]).invert(); b.quaternion.copy(q).multiply(w); b.position.copy(F[i][k]).sub(F[i][k - 1]); } else { b.quaternion.copy(w); b.position.copy(F[i][0]); }
-    }
+    this.learn('grip', o); this.learn('loose', Object.assign({}, o, { r: o.r + 0.013, open: null })); this.shape('grip', 'grip', 0);
+    const F = this.S.F; for (let i = 0; i < 5; i++) for (let k = 0; k < 3; k++) { const p = this.bones[4 + i * 3 + k].position.copy(F[i][k]); if (k) p.sub(F[i][k - 1]); }
+  };
+  // from grip a to grip b by t; open[i] lets finger i go (0 index … 3 little finger, 4 thumb)
+  Arm.prototype.shape = function (a, b, t, open) {
+    const A = this.kept[a], B = this.kept[b], L = this.kept.loose, g = this.grip;
+    g.C.lerpVectors(A.C, B.C, t); g.inv.makeRotationFromQuaternion(_q.copy(A.q).slerp(B.q, t));
+    for (let j = 0; j < 15; j++) { const q = this.bones[4 + j].quaternion.copy(A.b[j]); if (t) q.slerp(B.b[j], t); const w = open ? open[(j / 3) | 0] : 0; if (w) q.slerp(L.b[j], w); }
   };
 
   const ax = V3(), ay = V3(), az = V3(), wr = V3(), el = V3(), sh = V3(), dv = V3(), nr = V3(), qh = Q(), qf = Q(), qt = Q(), m1 = new T.Matrix4(), m2 = new T.Matrix4();      // private: callers may pass the shared temporaries
@@ -117,17 +127,19 @@
   function frame(d, n, m) { ax.copy(d).normalize(); ay.copy(n).addScaledVector(ax, -n.dot(ax)).normalize(); az.crossVectors(ax, ay); return m.makeBasis(ax, ay, az); }
   // grip point, pole axis (right hand: the way the thumb points; left hand: the way the little finger points), the elbow's side, and the shoulder if there is one to reach from; all in the parent's space
   Arm.prototype.pose = function (grip, axis, elbow, shoulder) {
-    const S = this.S, B = this.bones, g = this.grip;
-    el.copy(elbow); ax.copy(axis).normalize(); if (this.left) ax.negate();
-    ay.copy(el).sub(grip); ay.addScaledVector(ax, -ay.dot(ax)).normalize(); az.crossVectors(ax, ay);
-    qh.setFromRotationMatrix(m1.makeBasis(ax, ay, az).multiply(g.inv)); wr.copy(g.C).negate().applyQuaternion(qh).add(grip);
-    // forearm toward the elbow; with a shoulder, the elbow is where the two bones meet
-    const lf = S.elbow.length(), lu = S.shoulder.distanceTo(S.elbow);
-    if (shoulder) {
-      sh.copy(shoulder); dv.copy(wr).sub(sh); let d = dv.length(); const max = (lf + lu) * 0.985; this.slip = Math.max(d - max, 0);      // how far the shoulder has to come forward to reach
-      if (d > max) { sh.copy(wr).addScaledVector(dv, -max / d); d = max; } dv.normalize();
-      const a = (lu * lu - lf * lf + d * d) / (2 * d), h = Math.sqrt(Math.max(lu * lu - a * a, 0)); nr.copy(el).sub(sh); nr.addScaledVector(dv, -nr.dot(dv)).normalize(); el.copy(sh).addScaledVector(dv, a).addScaledVector(nr, h);
-    } else { dv.copy(el).sub(wr).normalize(); el.copy(wr).addScaledVector(dv, lf); sh.copy(el).addScaledVector(dv, lu * 0.8); sh.y -= lu * 0.3; }
+    const S = this.S, B = this.bones, g = this.grip, lf = S.elbow.length(), lu = S.shoulder.distanceTo(S.elbow);
+    el.copy(elbow);
+    for (let pass = 0; pass < (shoulder ? 3 : 1); pass++) {      // the hand lines up with the forearm, and the forearm starts at the hand: a few rounds settle it
+      ax.copy(axis).normalize(); if (this.left) ax.negate();
+      ay.copy(el).sub(grip); ay.addScaledVector(ax, -ay.dot(ax)).normalize(); if (this.flex) ay.applyAxisAngle(ax, this.flex); az.crossVectors(ax, ay);
+      qh.setFromRotationMatrix(m1.makeBasis(ax, ay, az).multiply(g.inv)); wr.copy(g.C).negate().applyQuaternion(qh).add(grip);
+      // forearm toward the elbow; with a shoulder, the elbow is where the two bones meet
+      if (shoulder) {
+        sh.copy(shoulder); dv.copy(wr).sub(sh); let d = dv.length(); const max = (lf + lu) * 0.985; this.slip = Math.max(d - max, 0);      // how far the shoulder has to come forward to reach
+        if (d > max) { sh.copy(wr).addScaledVector(dv, -max / d); d = max; } dv.normalize();
+        const a = (lu * lu - lf * lf + d * d) / (2 * d), h = Math.sqrt(Math.max(lu * lu - a * a, 0)); nr.copy(elbow).sub(sh); nr.addScaledVector(dv, -nr.dot(dv)).normalize(); el.copy(sh).addScaledVector(dv, a).addScaledVector(nr, h);
+      } else { dv.copy(el).sub(wr).normalize(); el.copy(wr).addScaledVector(dv, lf); sh.copy(el).addScaledVector(dv, lu * 0.8); sh.y -= lu * 0.3; }
+    }
     // forearm and upper arm share the elbow's hinge
     const bend = this._bend || (this._bend = { n: S.shoulder.clone().sub(S.elbow).cross(S.elbow).normalize(), f: S.elbow.clone().normalize(), u: S.elbow.clone().sub(S.shoulder).normalize() });
     nr.copy(sh).sub(el).cross(dv.copy(wr).sub(el)).normalize();
@@ -144,6 +156,6 @@
     this.fore.position.copy(wr); this.fore.quaternion.setFromRotationMatrix(m1.makeBasis(nr, dv, ax.crossVectors(nr, dv)));
   };
   // what the hands hold: rod and crank knob on deck, barrel and pistol grip under water (the index finger lies on the trigger)
-  const GRIPS = { rod: { r: 0.0172 }, crank: { r: 0.0125, tilt: 6 }, barrel: { r: 0.018, tilt: 8 }, trigger: { r: 0.0195, tilt: 4, open: { 0: [22, 42, 26] }, thumb: { along: 0.002, round: 30 } } };
+  const GRIPS = { rod: { r: 0.0172 }, crank: { r: 0.014, tilt: 16 }, butt: { r: 0.0188 }, barrel: { r: 0.018, tilt: 8 }, trigger: { r: 0.0195, tilt: 4, open: { 0: [22, 42, 26] }, thumb: { along: 0.002, round: 30 } } };
   DB.Rig = { Arm, armMaterials, solve, side, GRIPS };
 })();

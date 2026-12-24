@@ -14,6 +14,7 @@ def mat(name, color, color2=None, scale=60, wear=None, bump=None, ao=0.75, edge=
 
 
 def _node_mat(name, kind):
+    if callable(MATS[name]): return MATS[name](kind)      # a material that brings its own nodes
     d = MATS[name]; m = bpy.data.materials.new(f'{name}_{kind}'); m.use_nodes = True; nt = m.node_tree; nt.nodes.clear(); N = nt.nodes.new; L = nt.links.new
     out = N('ShaderNodeOutputMaterial'); geo = N('ShaderNodeNewGeometry'); tc = N('ShaderNodeTexCoord'); bev = N('ShaderNodeBevel'); bev.samples = 6; bev.inputs['Radius'].default_value = d['edge']
     h = None

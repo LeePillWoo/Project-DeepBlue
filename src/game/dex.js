@@ -30,7 +30,8 @@
     portrait(key) {
       const sp = DB.Species[key];
       if (sp.prof || sp.real) {
-        const f = DB.Fish.get(key), m = new T.Mesh(f.geo, new T.MeshStandardMaterial({ map: f.tex, vertexColors: !!f.col, normalMap: f.nor || null, normalScale: new T.Vector2(1, -1), roughness: 0.5, metalness: 0, side: T.DoubleSide }));
+        const f = DB.Fish.get(key), m = new T.Mesh(f.geo, new T.MeshStandardMaterial({ map: f.tex, vertexColors: !!f.col, normalMap: f.nor || null, normalScale: new T.Vector2(1, f.up ? 1 : -1), roughness: 0.5, metalness: 0, side: T.DoubleSide }));
+        if (sp.wing) m.rotation.set(0.3, 0.75, 0);      // a ray is seen from above, not edge on
         return m;
       }
       if (sp.model) return sp.model();
@@ -53,11 +54,11 @@
         if (!obj) continue;
         scene.add(obj); obj.updateMatrixWorld(true);
         box.setFromObject(obj); box.getSize(size); box.getCenter(ctr);
-        const fish = !!(DB.Species[e.key].prof || DB.Species[e.key].real);
+        const sp = DB.Species[e.key], fish = !!(sp.prof || sp.real) && !sp.wing;
         dir.set(fish ? 0.28 : 0.55, fish ? 0.16 : 0.5, 1).normalize();
         // frame it: fish are long and seen side-on (width decides); everything else is roughly round and seen from above
         const th = (cam.fov * Math.PI) / 360, r = Math.max(size.x, size.y, size.z) * 0.5;
-        const need = fish ? Math.max(size.y * 0.5 + 0.3 * size.z, (size.x * 0.5) / cam.aspect) / Math.tan(th) * 1.18 + size.z * 0.5 : (r * 1.12) / Math.tan(th);
+        const need = fish ? Math.max(size.y * 0.5 + 0.3 * size.z, (size.x * 0.5) / cam.aspect) / Math.tan(th) * 1.18 + size.z * 0.5 : (r * (sp.wing ? 0.8 : 1.12)) / Math.tan(th);
         cam.far = Math.max(60, need * 2); cam.near = cam.far / 3000; cam.updateProjectionMatrix();      // the ghost ship and the serpent are framed from over 60 m away
         cam.position.copy(ctr).addScaledVector(dir, need); cam.lookAt(ctr);
         renderer.setRenderTarget(rt); renderer.render(scene, cam);
