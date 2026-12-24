@@ -35,4 +35,14 @@ Race.COURSES.forEach((c, i) => {
 });
 check('the finish is on the dive site', Math.hypot(...Race.COURSES[0].pts.at(-1)) < 62);
 for (const t of [1, 2, 3]) { const L = Salvage.spots(3, t), d = L.map((m) => World.depth(m.x, m.z)), [a, b] = Salvage.DEPTH[t]; check(`salvage marks, band ${t}`, L.length === 3 && d.every((x) => x > a - 4.1 && x < b + 4.1), d.map((x) => x.toFixed(0) + ' m').join(', ')); }
+// the arms: every packed bone weight sums to one, and each grip closes on its pole: fingers and thumb touch it, none goes through
+ctx.atob = (b) => Buffer.from(b, 'base64').toString('latin1'); ctx.document = ctx.document || {}; vm.runInContext(rd('src/engine/assets.js'), ctx); vm.runInContext(rd('assets/rig.js'), ctx); vm.runInContext(rd('src/game/hands.js'), ctx);
+check('the rig pack is in the manifest and has what the game asks for', rd('assets/manifest.js').includes('"rig"') && ['rig_bare', 'rig_glove', 'rig_diver', 'rig_speargun'].every((m) => ctx.DBA.models[m] && ctx.DBA.models[m].mats.every((t) => t.diff && t.nor)));
+for (const m of ['rig_bare', 'rig_glove', 'rig_diver']) { const w = DB.Assets.geo(m).attributes.skinWeight.array; let off = 0; for (let i = 0; i < w.length; i += 4) off = Math.max(off, Math.abs(w[i] + w[i + 1] + w[i + 2] + w[i + 3] - 255)); check(`skin weights of ${m} sum to one`, off === 0); }
+for (const [name, o] of Object.entries(DB.Rig.GRIPS)) for (const left of [true, false]) {
+  const T3 = ctx.THREE, S = DB.Rig.side(left), g = DB.Rig.solve(left, o), A = new T3.Vector3().setFromMatrixColumn(g.inv.clone().transpose(), 0), d = [];
+  for (let i = 0; i < 5; i++) { const p = S.F[i][0].clone(); let m = 9; for (let k = 0; k < 3; k++) { const n = S.F[i][k + 1].clone().sub(S.F[i][k]).applyQuaternion(g.rot[`f${i}${k}`]).add(p); for (let t = 0; t <= 4; t++) { const v = p.clone().lerp(n, t / 4).sub(g.C); v.addScaledVector(A, -v.dot(A)); if (k || t > 2) m = Math.min(m, v.length()); } p.copy(n); } d.push((m - o.r) * 1000); }
+  const free = o.open ? Object.keys(o.open).map(Number) : [];
+  check(`${left ? 'left' : 'right'} hand closes on the ${name}`, d.every((x, i) => x > 3.5 && (free.includes(i) || x < 13)), d.map((x) => x.toFixed(1)).join(' ') + ' mm from bone to surface');
+}
 console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);

@@ -22,6 +22,7 @@ export const PACKS = {
   sea: 'Fab(Megascans·CC-BY) + Poly Haven — 해상 섬·등대·다른 배',
   life: 'Fab — 바다 생물: 상어·고래·게·갯민숭달팽이 등 (CC-BY, Fab Standard License 무료 등급)',
   chars: 'Fab CC-BY — 스키닝 캐릭터와 애니메이션',
+  rig: 'Blender Studio Human Base Meshes(CC0) + 직접 모델링 — 1인칭 팔·잠수하는 몸·작살총',      // tools/build_rig.mjs 가 만든다
 };
 
 export const MODELS = [

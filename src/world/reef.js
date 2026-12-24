@@ -31,6 +31,7 @@ uniform vec4 uFlap;         // stroke phase, amplitude
 attribute vec2 aArm;        // distance along the arm (0 = body), phase
 uniform vec4 uOcto;         // time, writhe amplitude, jet (0 = arms spread on the rock, 1 = trailing behind the mantle)
 #endif
+#include <skinning_pars_vertex>
 void main(){
   vec3 p = position, n = normal;
   vCol = vec3(1.0);
@@ -76,6 +77,13 @@ void main(){
     if (t == 0.0) p.yz *= 1.0 + uOcto.z * 0.12 * sin(uOcto.x * 9.0);      // the mantle pumps while jetting
   }
 #endif
+#ifdef USE_SKINNING
+  {
+    #include <skinbase_vertex>
+    vec4 sv = bindMatrix * vec4(p, 1.0); mat4 sm = bindMatrixInverse * (skinWeight.x * boneMatX + skinWeight.y * boneMatY + skinWeight.z * boneMatZ + skinWeight.w * boneMatW);
+    p = (sm * sv).xyz; n = mat3(sm) * mat3(bindMatrix) * n;
+  }
+#endif
   mat4 mm = modelMatrix;
 #ifdef USE_INSTANCING
   mm = modelMatrix * instanceMatrix;
@@ -95,7 +103,7 @@ void main(){
 
   const UW_FRAG = /* glsl */ `
 varying vec3 vWorld; varying vec3 vNormal; varying vec2 vUv; varying vec3 vCol;
-uniform vec3 uColor, uTint; uniform float uUv, uSilver, uNormalFlip, uAlphaTest, uDetail, uEmis;
+uniform vec3 uColor, uTint; uniform float uUv, uSilver, uNormalFlip, uAlphaTest, uDetail, uEmis, uGloss;
 uniform sampler2D map, normalMap, detailMap;
 uniform vec4 uTorch; uniform vec3 uTorchPos, uTorchDir;
 #ifdef TERRAIN
@@ -158,6 +166,12 @@ void main(){
   col += waterColumn(normalize(R + vec3(0.0, 0.25, 0.0)), depth) * uSilver * fres * (0.4 + 0.6 * dot(base.rgb, vec3(0.3333)) * 2.0);
   col += sun * pow(max(dot(normalize(uSunDirW - rd), N), 0.0), 60.0) * uSilver * 0.35;
 #endif
+#ifdef GLOSS
+  {     // wet rubber, painted metal: a tight highlight from the sun and a soft one from the bright surface overhead
+    float gl = uGloss * (0.35 + 0.65 * pow(1.0 - max(dot(-rd, N), 0.0), 3.0)); vec3 H = normalize(uSunDirW - rd);
+    col += sun * pow(max(dot(H, N), 0.0), 38.0) * uGloss * 0.5 + amb * gl * smoothstep(-0.1, 0.9, reflect(rd, N).y) * 0.55;
+  }
+#endif
   // dive torch: white light restores the colours water has absorbed
   if (uTorch.x > 0.0) {
     vec3 tl = vWorld - uTorchPos; float td = length(tl); tl /= td;
@@ -178,13 +192,14 @@ void main(){
 
   const UW = (DB.UW = {
     torch: torchU,
-    // o: { map, normalMap, normalFlip, color, vertexColors, uv, detail, detailScale, silver, swim, swimV, instPhase, sway:[amp,h], alphaTest, side, tint, emis, flap, wing, octo, terrain:{...} }
+    // o: { map, normalMap, normalFlip, color, vertexColors, uv, detail, detailScale, silver, gloss, swim, swimV, instPhase, sway:[amp,h], alphaTest, side, tint, emis, flap, wing, octo, terrain:{...} }
     material(o = {}) {
       const defines = {};
       if (o.map) defines.USE_MAP = 1;
       if (o.normalMap) defines.USE_NORMALMAP = 1;
       if (o.detail) defines.USE_DETAIL = 1;
       if (o.silver) defines.SILVER = 1;
+      if (o.gloss) defines.GLOSS = 1;
       if (o.swim) defines.SWIM = 1;
       if (o.swimV) defines.SWIM_V = 1;
       if (o.instPhase) defines.INST_PHASE = 1;
@@ -196,7 +211,7 @@ void main(){
       const u = Object.assign({
         uColor: { value: new T.Color(o.color === undefined ? 0xffffff : o.color) }, uTint: { value: new T.Color(o.tint === undefined ? 0xffffff : o.tint) },
         uUv: { value: o.uv || 1 }, uSilver: { value: o.silver || 0 }, uNormalFlip: { value: o.normalFlip === undefined ? 1 : o.normalFlip }, uAlphaTest: { value: o.alphaTest || 0 },
-        uDetail: { value: o.detailScale || 0.7 }, uEmis: { value: o.emis || 0 }, map: { value: o.map || white }, normalMap: { value: o.normalMap || white }, detailMap: { value: o.detail || white },
+        uDetail: { value: o.detailScale || 0.7 }, uEmis: { value: o.emis || 0 }, uGloss: { value: o.gloss || 0 }, map: { value: o.map || white }, normalMap: { value: o.normalMap || white }, detailMap: { value: o.detail || white },
         uSwim: { value: new T.Vector4(0, 1, 0, 0) }, uSway: { value: new T.Vector2(o.sway ? o.sway[0] : 0, o.sway ? o.sway[1] : 1) },
         uFlap: { value: new T.Vector4(0, 0.3, 0, 0) }, uOcto: { value: new T.Vector4(0, 0.05, 0, 0) },
       }, o.terrain || {}, DB.Ocean.water, torchU);

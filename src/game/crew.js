@@ -44,9 +44,34 @@
   // close the fingers. Bones we turned are put back first: the mixer leaves a bone alone while its clip holds it still, so turns would pile up
   const CURL = [0.95, 1.15, 0.7], held = new Map();
   function release() { for (const [bone, h] of held) if (bone.quaternion.equals(h.set)) bone.quaternion.copy(h.rest); held.clear(); }
-  function grip(b, S_, k) {
+  // with a pole { c, a, r, out } (grip point, direction toward the thumb, radius, unit vector from the pole to the back of the hand) each joint bends until its bone meets it, and the thumb comes over the far side
+  const FMAX = [1.5, 1.8, 1.25], jp = [V3(), V3(), V3(), V3()], r0 = V3(), r1 = V3();
+  const toPole = (p, o) => { r0.copy(p).sub(o.c); return r0.addScaledVector(o.a, -r0.dot(o.a)).length(); };
+  function joints(b, S_, F) {      // knuckle … fingertip, in the world; the tip is extrapolated where the skeleton stops at the last joint
+    for (let j = 0; j < 3; j++) b[S_ + 'Hand' + F + (j + 1)].getWorldPosition(jp[j]);
+    const t = b[S_ + 'Hand' + F + '4']; if (t) t.getWorldPosition(jp[3]); else jp[3].copy(jp[2]).sub(jp[1]).multiplyScalar(0.85).add(jp[2]);
+  }
+  function wrap(b, S_, k, o) {
+    for (const F of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) {
+      const B = [1, 2, 3].map((j) => b[S_ + 'Hand' + F + j]); if (!B[2]) continue;
+      const rest = B.map((x) => x.quaternion.clone());
+      if (F === 'Thumb') {
+        for (let it = 0; it < 2; it++) for (let j = 0; j < 3; j++) {
+          joints(b, S_, F); f0.copy(o.c).addScaledVector(o.out, -(o.r + 0.009)).addScaledVector(o.a, 0.03).sub(jp[j]).normalize(); n0.copy(jp[3]).sub(jp[j]).normalize();
+          const g = Math.min(Math.acos(M.clamp(f0.dot(n0), -1, 1)), 0.45); r1.crossVectors(n0, f0); if (r1.lengthSq() > 1e-6) { turn(B[j], r1.normalize(), g, k); B[j].updateMatrixWorld(true); }
+        }
+      } else for (let j = 0; j < 3; j++) {
+        joints(b, S_, F); f0.copy(jp[j + 1]).sub(jp[j]); let g = 0;
+        for (; g < FMAX[j]; g += 0.06) { n0.copy(f0).applyAxisAngle(l1, g); if (Math.min(toPole(f1.copy(jp[j]).addScaledVector(n0, 0.6), o), toPole(f1.copy(jp[j]).add(n0), o)) < o.r + 0.0085) break; }
+        turn(B[j], l1, g, k); B[j].updateMatrixWorld(true);
+      }
+      B.forEach((x, j) => held.set(x, { rest: rest[j], set: x.quaternion.clone() }));
+    }
+  }
+  function grip(b, S_, k, pole) {
     const right = S_ === 'Right', hand = b[S_ + 'Hand']; hand.updateMatrixWorld(true);
     b[S_ + 'HandPinky1'].getWorldPosition(l1).sub(b[S_ + 'HandIndex1'].getWorldPosition(f1)).normalize(); if (right) l1.negate();
+    if (pole) return wrap(b, S_, k, pole);
     for (const F of ['Index', 'Middle', 'Ring', 'Pinky', 'Thumb']) for (let j = 0; j < 3; j++) {
       const bone = b[S_ + 'Hand' + F + (j + 1)]; if (!bone) continue;
       const h = { rest: bone.quaternion.clone(), set: null };
@@ -55,6 +80,7 @@
     }
   }
 
+  const hold = { c: V3(), a: V3(), r: 0, out: V3() };
   const Crew = (DB.Crew = {
     ch: null, post: 'deck', k: 0, cheerT: 0, look: 0, w: { idle: 1, walk: 0, dance: 0 },
 
@@ -111,7 +137,7 @@
           const th = F.gripAxis(which, tU), Rg = which ? 0.0125 : 0.0172; arm.getWorldPosition(tB); tB.y -= 0.34; tB.sub(tg); tB.addScaledVector(th, -tB.dot(th)).normalize();
           tX.crossVectors(th, tB); if (side < 0) tX.negate();
           reach(arm, fore, hand, tP.copy(tg).addScaledVector(tX, Rg + 0.018).addScaledVector(tB, 0.078), a0.copy(P), rk);
-          palmTo(b, side > 0 ? 'Right' : 'Left', th, tB, rk); grip(b, side > 0 ? 'Right' : 'Left', rk);
+          palmTo(b, side > 0 ? 'Right' : 'Left', th, tB, rk); hold.c.copy(tg); hold.a.copy(th); hold.r = Rg; hold.out.copy(tX); grip(b, side > 0 ? 'Right' : 'Left', rk, hold);
         }
       }
       // into the turn when driving

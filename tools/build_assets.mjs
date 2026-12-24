@@ -497,6 +497,11 @@ ${rows.filter((r) => !isBy(r) && !isMega(r)).map(line).join('\n') || '- 없음'}
 
 ${ph.map((n) => `- [${n}](https://polyhaven.com/a/${n})`).join('\n')}
 
+## Blender Studio — Human Base Meshes v1.4.1 (CC0)
+
+- [Body Female - Realistic](https://download.blender.org/demo/asset-bundles/human-base-meshes/) — Dan Ulrich · 1인칭 팔(맨손·잠수 장갑)과 잠수하는 몸의 바탕. 라이선스는 묶음 파일(.blend) 안의 에셋 정보에 CC0 로 적혀 있습니다.
+- 잠수 장비(조끼·공기통·호흡기·마스크·오리발 등)와 작살총은 \`tools/blender\` 의 스크립트로 직접 만든 것입니다.
+
 ## 코드
 
 - three.js r160 — MIT

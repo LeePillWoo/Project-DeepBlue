@@ -98,43 +98,29 @@
 
     init(scene, camera) {
       this.scene = scene; this.camera = camera;
-      const UW = DB.UW, A = DB.Assets, fleece = A.texSet('knitted_fleece');
-      const rig = (this.rig = new T.Group()); rig.visible = false; camera.add(rig);
+      const UW = DB.UW, A = DB.Assets;
+      const eye = (this.eye = new T.Group()); scene.add(eye);      // where she looks from: the camera is there too, except in the third-person view
+      const rig = (this.rig = new T.Group()); rig.visible = false; eye.add(rig); DB.Diver.init(scene);
       const gun = (this.gun = new T.Group()); rig.add(gun);
-      // --- speargun (gun space: barrel along -Z, origin at the top of the grip)
-      const P = [], rot = (g, x, y, z) => G.xf(g, null, [x, y, z]);
-      P.push(G.tint(G.xf(G.cyl(0.0165, 0.0165, 1.02, 14), [0, 0, -0.47], [Math.PI / 2, 0, 0]), 0x2b3138));
-      P.push(G.tint(G.xf(G.cyl(0.0245, 0.022, 0.06, 14), [0, 0, -0.99], [Math.PI / 2, 0, 0]), 0x3a4149));
-      P.push(G.tint(G.xf(G.box(0.007, 0.007, 1.0), [0, 0.0195, -0.47]), 0x25272b));
-      P.push(G.tint(G.xf(G.rbox(0.037, 0.125, 0.05, 0.013, 2), [0, -0.072, 0.036], [-0.3, 0, 0]), 0x30363d));
-      P.push(G.tint(G.xf(G.torus(0.027, 0.004, 6, 14, Math.PI), [0, -0.022, -0.02], [0, Math.PI / 2, Math.PI]), 0x1b1c20));
-      P.push(G.tint(G.xf(G.box(0.006, 0.03, 0.009), [0, -0.034, -0.016], [0.35, 0, 0]), 0x9aa0a6));
-      P.push(G.tint(G.xf(G.rbox(0.05, 0.058, 0.04, 0.013, 2), [0, -0.004, 0.09]), 0x343b43));
-      P.push(G.tint(G.xf(G.cyl(0.03, 0.03, 0.03, 16), [0, -0.05, -0.3], [0, 0, Math.PI / 2]), 0x39414a));
-      P.push(G.tint(G.xf(G.cyl(0.022, 0.022, 0.032, 14), [0, -0.05, -0.3], [0, 0, Math.PI / 2]), 0x59616a));
-      for (const sx of [-1, 1]) P.push(G.tint(G.tube([V3(sx * 0.026, 0.002, -0.985), V3(sx * 0.03, 0.012, -0.8), V3(sx * 0.024, 0.026, -0.55), V3(sx * 0.006, 0.031, -0.41)], 0.0085, 7), 0x8a5f1c));
-      const body = new T.Mesh(G.merge(P), UW.material({ vertexColors: true, normalMap: fleece.normalMap, normalFlip: -1, uv: 2, emis: 0.25 }));
-      body.frustumCulled = false; gun.add(body);
+      // --- speargun (gun space: barrel along -Z, origin at the top of the grip; built by tools/blender/speargun.py)
+      const gt = A.maps('rig_speargun'), gunMat = UW.material({ map: gt.map, normalMap: gt.normalMap, normalFlip: -1, emis: 0.12, gloss: 0.55 });
+      const body = new T.Mesh(A.geo('rig_speargun', 0), gunMat); body.frustumCulled = false; gun.add(body);
       // shaft (detaches when fired)
-      const sh = [G.tint(G.xf(G.cyl(0.0037, 0.0037, 1.3, 8), [0, 0, -0.61], [Math.PI / 2, 0, 0]), 0xd0d4d8), G.tint(G.xf(G.cyl(0.0, 0.0075, 0.055, 8), [0, 0, -1.285], [Math.PI / 2, 0, 0]), 0xe0e4e8),
-        G.tint(G.xf(G.box(0.002, 0.013, 0.07), [0, 0.008, -1.2], [0.14, 0, 0]), 0xc0c4c8)];
-      this.shaftGeo = G.merge(sh);
-      const shaftMat = UW.material({ vertexColors: true, silver: 0.16, tint: 0x9aa4ac });
-      this.shaft = new T.Mesh(this.shaftGeo, shaftMat); this.shaft.position.set(0, 0.029, 0.04); this.shaft.frustumCulled = false; gun.add(this.shaft);
-      this.flying = new T.Mesh(this.shaftGeo, shaftMat); this.flying.visible = false; this.flying.frustumCulled = false; scene.add(this.flying);
+      this.shaftGeo = A.geo('rig_speargun', 1);
+      this.shaft = new T.Mesh(this.shaftGeo, gunMat); this.shaft.position.set(0, 0.029, 0.04); this.shaft.frustumCulled = false; gun.add(this.shaft);
+      this.flying = new T.Mesh(this.shaftGeo, gunMat); this.flying.visible = false; this.flying.frustumCulled = false; scene.add(this.flying);
       this.line = new DB.Line(14, 0.004, new T.Vector3(0.9, 1.0, 1.0), 0.8); this.line.mesh.visible = false; scene.add(this.line.mesh);
-      // arms in black neoprene
-      const suit = { vertexColors: true, normalMap: fleece.normalMap, normalFlip: -1, uv: 1, emis: 0.16 }, am = { glove: UW.material(suit), sleeve: UW.material(suit) };      // (a little fill, or the folds go black)
-      this.armR = new DB.Rig.Arm(false, 0.021, am); this.armL = new DB.Rig.Arm(true, 0.0185, am);
-      for (const a of [this.armR, this.armL]) { a.hand.frustumCulled = a.fore.frustumCulled = false; gun.add(a.group); }
+      const am = DB.Rig.armMaterials(true);
+      this.armR = new DB.Rig.Arm(false, DB.Rig.GRIPS.trigger, am); this.armL = new DB.Rig.Arm(true, DB.Rig.GRIPS.barrel, am);
+      gun.add(this.armR.group, this.armL.group);
       // dive computer on the left wrist: depth, time and air, read off the arm rather than the HUD
       {
         const cv = document.createElement('canvas'); cv.width = 128; cv.height = 96; const tex = new T.CanvasTexture(cv); tex.colorSpace = T.SRGBColorSpace;
         const g = new T.Group(), cs = [G.tint(G.rbox(0.05, 0.015, 0.041, 0.006, 2), 0x15191e), G.tint(G.xf(G.torus(0.0305, 0.0052, 8, 30), [-0.0305, 0, 0], [0, 0, 0], [1, 1, 1]), 0x101418), G.tint(G.xf(G.cyl(0.0035, 0.0035, 0.008, 10), [0.0, 0.0, 0.023], [Math.PI / 2, 0, 0]), 0x3f9d9b)];
         const body = new T.Mesh(G.merge([cs[0], cs[2]]), UW.material({ vertexColors: true })), scr = new T.Mesh(new T.PlaneGeometry(0.041, 0.031).rotateX(-Math.PI / 2).translate(0, 0.0079, 0), UW.material({ map: tex, emis: 0.9 }));
-        const band = new T.Mesh(G.merge([G.tint(G.xf(G.torus(0.034, 0.0042, 8, 34), null, [Math.PI / 2, 0, 0], [1, 1.36, 2.6]), 0x101418)]), UW.material({ vertexColors: true }));
+        const band = new T.Mesh(G.merge([G.tint(G.xf(G.torus(0.034, 0.0042, 8, 34), null, [Math.PI / 2, 0, 0], [0.77, 0.95, 2.2]), 0x101418)]), UW.material({ vertexColors: true }));
         for (const m of [body, scr, band]) m.frustumCulled = false;
-        g.add(body, scr); this.wrist = { cv, tex, g, t: 0 }; band.position.y = 0.085; this.armL.fore.add(band, g);
+        g.add(body, scr); this.wrist = { cv, tex, g, t: 0 }; band.position.y = 0.046; this.armL.fore.add(band, g);
       }
       this.elR = V3(0.46, -0.6, 0.12); this.elL = V3(-0.3, -0.66, -0.02);
       this.kick = 0; this.reloadT = 0; this.swayX = 0; this.swayY = 0;
@@ -486,7 +472,7 @@
     // ---------------------------------------------------------------- enter / leave
     enter(opts = {}) {
       const B = DB.Boat;
-      this.active = true; this.rig.visible = true; this.o2 = 1; this.bag = []; this.blackout = 0; this.hurt = 0; this.t = 0; this.breathT = 1.5; this.marker = null; this.maxDepth = 40 + 4 * DB.Voyage.lvl('tank');
+      this.active = true; this.rig.visible = DB.Diver.group.visible = true; this.o2 = 1; this.bag = []; this.blackout = 0; this.hurt = 0; this.t = 0; this.breathT = 1.5; this.marker = null; this.maxDepth = 40 + 4 * DB.Voyage.lvl('tank');
       this.pos.set(-2.7, 0, 2.4).applyMatrix4(B.group.matrixWorld); this.pos.y = -1.4; this.vel.set(0, -1.6, 0);
       this.spear.state = 'loaded'; this.shaft.visible = true; this.flying.visible = false; this.line.mesh.visible = false; this.loaded = true;
       // everyone back to their posts
@@ -500,7 +486,7 @@
       if (opts.chase) this.spawnEscapee(opts.chase);
       DB.FX.clear(); DB.FX.bubbles(this.pos.x, this.pos.y + 0.6, this.pos.z, 170, 1.6, 0.05, 1.2);
     },
-    leave() { this.active = false; this.rig.visible = false; this.flying.visible = false; this.line.mesh.visible = false; DB.UW.torch.uTorch.value.x = 0; this.torch = false; },
+    leave() { this.active = false; this.rig.visible = DB.Diver.group.visible = false; this.flying.visible = false; this.line.mesh.visible = false; DB.UW.torch.uTorch.value.x = 0; this.torch = false; },
 
     // the fish that just broke the line: tired, trailing the leader, slowly making for open water
     spawnEscapee(e) {
@@ -557,13 +543,15 @@
       const rl = this.spear.state === 'reload' ? Math.sin(Math.PI * M.sat(this.reloadT / 0.9)) : 0, aim = inp.mouse(2) ? 1 : 0;
       this.aimK = M.damp(this.aimK || 0, aim, 10, dt);
       const bob = Math.sin(this.t * 1.55) * 0.006;
-      this.gun.position.set(0.19 - this.aimK * 0.07 + this.swayX * 0.05, -0.2 + this.aimK * 0.04 + bob - rl * 0.1 + this.swayY * 0.04, -0.4 + this.kick * 0.09 - this.aimK * 0.03);
+      const tp = this.third ? 1 : 0;      // seen from behind, the gun is held in where both arms really reach it
+      this.gun.position.set(0.165 - tp * 0.065 - this.aimK * 0.06 + this.swayX * 0.05, -0.175 - tp * 0.05 + this.aimK * 0.045 + bob - rl * 0.1 + this.swayY * 0.04, -0.47 + tp * 0.16 + this.kick * 0.09 - this.aimK * 0.03);
       this.gun.rotation.set(0.075 - this.aimK * 0.02 + this.kick * 0.12 - rl * 0.5 - this.swayY * 0.12, 0.09 - this.aimK * 0.05 + this.swayX * 0.14, rl * 0.25, 'YXZ');
       this.gun.updateMatrix();
-      const iv = _m.copy(this.gun.matrix).invert();
-      this.armR.pose(_s.set(0, -0.075, 0.037), _d.set(0, 0.955, -0.295), _c.copy(this.elR).applyMatrix4(iv));
-      const lz = -0.52 + rl * 0.2;
-      this.armL.pose(_s.set(0, 0, lz), _d.set(0, 0, 1), _c.copy(this.elL).applyMatrix4(iv));
+      this.eye.updateMatrixWorld(true); DB.Diver.update(dt, this.eye.position, look, V, this.sprint, !!this.third);
+      const iv = _m.copy(this.gun.matrix).invert(), wv = (this._wv || (this._wv = new T.Matrix4())).copy(this.gun.matrixWorld).invert();
+      this.armR.pose(_s.set(0, -0.075, 0.037), _d.set(0, 0.955, -0.295), _c.copy(this.elR).applyMatrix4(iv), DB.Diver.shoulder(1, _a).applyMatrix4(wv));
+      const lz = -0.145 - rl * 0.16;
+      this.armL.pose(_s.set(0, 0, lz), _d.set(0, 0, 1), _c.copy(this.elL).applyMatrix4(iv), DB.Diver.shoulder(0, _a).applyMatrix4(wv));
       this.gun.updateMatrixWorld(true);
       this.wristComputer(dt);
       // --- spear
@@ -578,8 +566,8 @@
     wristComputer(dt) {
       const w = this.wrist, fore = this.armL.fore, g = w.g;
       _a.copy(this.camera.position); fore.worldToLocal(_a); const a = Math.atan2(_a.z, _a.x);
-      g.position.set(Math.cos(a) * 0.036, 0.085, Math.sin(a) * 0.045); g.scale.setScalar(1.35);
-      _b.set(Math.cos(a), 0, Math.sin(a)); _c.set(-Math.sin(a), 0, Math.cos(a)); g.quaternion.setFromRotationMatrix(_m.makeBasis(_c.negate(), _b, _d.set(0, -1, 0)));
+      g.position.set(Math.cos(a) * 0.028, 0.046, Math.sin(a) * 0.034); g.scale.setScalar(1.2);
+      _b.set(Math.cos(a), 0, Math.sin(a)); _c.set(-Math.sin(a), 0, Math.cos(a)); g.quaternion.setFromRotationMatrix(_m.makeBasis(_c, _b, _d.set(0, 1, 0)));
       w.t -= dt; if (w.t > 0) return; w.t = 0.25;
       const c = w.cv.getContext('2d'), low = this.o2 < 0.22, s = Math.floor(this.t);
       c.fillStyle = low ? '#3a0c08' : '#07222b'; c.fillRect(0, 0, 128, 96); c.fillStyle = low ? '#ff9a84' : '#bff7ef'; c.textAlign = 'left';

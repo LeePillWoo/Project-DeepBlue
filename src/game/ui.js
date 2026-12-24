@@ -138,7 +138,7 @@
       else if (D.warn === 'far') p = '조류가 강합니다 — 리프 쪽으로 돌아가세요 (미니맵 참고)';
       else if (D.warn === 'deep') p = '한계 수심 초과 — 공기 소모가 급증합니다';
       else if (D.o2 < 0.22) p = '산소 부족! <kbd>F</kbd>를 눌러 보트로 복귀하세요';
-      else p = `<kbd>F</kbd>보트로 복귀${D.bag.length ? ` (어획 ${D.bag.length})` : ''}`;
+      else p = `<kbd>F</kbd>보트로 복귀${D.bag.length ? ` (어획 ${D.bag.length})` : ''} <kbd>V</kbd>시점`;
       this.prompt(p);
     },
 

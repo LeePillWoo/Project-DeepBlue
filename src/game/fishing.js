@@ -7,7 +7,7 @@
   const V3 = (x, y, z) => new T.Vector3(x, y, z);
   const YAX = V3(0, 1, 0);
 
-  const { Arm, armMaterials } = DB.Rig;      // hands.js
+  const { Arm, armMaterials, GRIPS } = DB.Rig;      // hands.js
   const _x = V3(), _y = V3(), _z = V3(), _w = V3(), _d = V3(), _m = new T.Matrix4();
 
   // ------------------------------------------------------------------ rod
@@ -66,7 +66,7 @@
       this.curve = []; for (let i = 0; i <= NS; i++) this.curve.push({ p: V3(), t: V3(), u: V3() });
       // arms
       const am = armMaterials();
-      this.armL = new Arm(true, 0.0172, am); this.armR = new Arm(false, 0.0125, am);
+      this.armL = new Arm(true, GRIPS.rod, am); this.armR = new Arm(false, GRIPS.crank, am);
       base.add(this.armL.group, this.armR.group);
       // lure + line (world space)
       const lg = G.merge([G.xf(new T.LatheGeometry([[0, -0.07], [0.008, -0.062], [0.016, -0.02], [0.017, 0.02], [0.012, 0.055], [0, 0.07]].map((p) => new T.Vector2(p[0], p[1])), 14), [0, 0, 0]),
@@ -75,7 +75,7 @@
       this.lurePos = V3(); this.lureVel = V3(); this.lurePrev = V3();
       this.line = new DB.Line(48, 0.0014, new T.Vector3(2.4, 2.5, 2.5), 0.92); scene.add(this.line.mesh);
       this.tip = V3(); this.tipRest = V3(); this.end = V3();
-      this.elL = V3(-0.5, -0.62, -0.05); this.elR = V3(0.3, -0.66, 0.0);
+      this.elL = V3(-0.5, -0.62, -0.05); this.elR = V3(0.3, -0.66, 0.0); this.shL = V3(-0.19, -0.27, 0.05); this.shR = V3(0.19, -0.27, 0.05);
       this.poseRod(0, 0, 0.016);
       this.base.updateMatrixWorld(true);
       this.tipWorld();
@@ -320,9 +320,9 @@
       // crank + arms
       this.crank += cranking * dt * 11; this.handle.rotation.x = this.crank;
       const iv = this._ib || (this._ib = new T.Matrix4()); iv.copy(this.base.matrix).invert();
-      this.armL.pose(_x.set(0, 0.145, 0), _y.set(0, -1, 0), _z.copy(this.elL).applyMatrix4(iv));
+      this.armL.pose(_x.set(0, 0.145, 0), _y.set(0, -1, 0), _z.copy(this.elL).applyMatrix4(iv), _w.copy(this.shL).applyMatrix4(iv));
       const kn = _x.set(0.045 + 0.03, 0.03 + Math.cos(this.crank) * 0.066, 0.06 + Math.sin(this.crank) * 0.066);
-      this.armR.pose(kn, _y.set(-1, 0, 0), _z.copy(this.elR).applyMatrix4(iv));
+      this.armR.pose(kn, _y.set(-1, 0, 0), _z.copy(this.elR).applyMatrix4(iv), _w.copy(this.shR).applyMatrix4(iv));
       this.base.updateMatrixWorld(true);
       this.updateLine();
       this.lure.position.copy(this.lurePos);
