@@ -124,7 +124,7 @@
         }, ADD)));
         const hull = new T.Group(), inner = new T.Group(), obj = (this.obj = new T.Group());
         A.parts('dutch_ship_medium').forEach((p, i) => hull.add(new T.Mesh(A.geo('dutch_ship_medium', i), mat)));
-        if (A.has('dutch_ship_sails')) hull.add(new T.Mesh(A.geo('dutch_ship_sails', 0), mat));
+        hull.add(new T.Mesh(A.geo('rig_sails', 0), mat));
         hull.rotation.y = Math.PI / 2; hull.position.y = -0.75; inner.add(hull); inner.scale.setScalar(1.6); obj.add(inner); obj.rotation.order = 'YXZ';
         // the crew: skeletons standing where the deck is (found by dropping a ray through the model)
         if (A.has('fab_skeleton')) {
@@ -197,7 +197,7 @@
         const A = DB.Assets, Sea = DB.Sea; if (!A.has('dutch_ship_medium')) return;
         const hull = new T.Group();
         A.parts('dutch_ship_medium').forEach((p, i) => hull.add(new T.Mesh(A.geo('dutch_ship_medium', i), A.stdMaterial('dutch_ship_medium', p.mat, { side: T.DoubleSide, color: new T.Color(0.5, 0.42, 0.4) }))));
-        if (A.has('dutch_ship_sails')) hull.add(new T.Mesh(A.geo('dutch_ship_sails', 0), A.stdMaterial('dutch_ship_sails', A.parts('dutch_ship_sails')[0].mat, { side: T.DoubleSide, color: new T.Color(0.32, 0.1, 0.09) })));      // blood-red sails
+        hull.add(new T.Mesh(A.geo('rig_sails', 0), Sea.canvas(0x9a2a22)));      // blood-red sails
         hull.add(Sea.makeFlag(2.6, 1.6, -1.2, 23.2, 0));
         // it rides the swell and blocks the way like every other boat; parked far off and without a collider until it is wanted
         const b = (this.ship = Sea.addBoat({ id: 'raider', label: '', model: hull, fix: Math.PI / 2, wl: 0.75, scale: 1.3, x: 9e4, z: 9e4, h: 0, L: 28, W: 6, w0: 1.6, r: 0, swing: 0 }));
@@ -413,7 +413,7 @@
         if (!A.has('dutch_ship_medium')) return null;
         const m = new T.MeshStandardMaterial({ color: 0x7dffb8, emissive: 0x1f8a55, roughness: 0.7, side: T.DoubleSide });
         A.parts('dutch_ship_medium').forEach((p, i) => g.add(new T.Mesh(A.geo('dutch_ship_medium', i), m)));
-        if (A.has('dutch_ship_sails')) g.add(new T.Mesh(A.geo('dutch_ship_sails', 0), m));
+        g.add(new T.Mesh(A.geo('rig_sails', 0), m));
         g.rotation.y = 0.9;
       } else if (key === 'serpent') {
         const sg = serpentGeo(), m = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, side: T.DoubleSide });

@@ -71,7 +71,9 @@ for z, w, l in ((0.62, 0.92, 0.86), (2.42, 0.92, 0.70)):      # hatches in the s
 
 # ---------------------------------------------------------------- foredeck, trunk cabin, ground tackle, pulpit rail
 fz = [max(-1.2 - 0.34 * i, -5.54) for i in range(14)]
-sheet([[(x * max(HB(z) - 0.03, 0.01), YS(z) - 0.012 + 0.05 * (1 - x * x), z) for x in (-1, -0.75, -0.4, 0, 0.4, 0.75, 1)] for z in fz], 'gel', (0, 1, 0))
+camber = lambda x, z: YS(z) - 0.012 + 0.05 * (1 - (x / max(HB(z) - 0.03, 0.01)) ** 2); hs = lambda z: 1.208 * max(1 - sat((-z - 2.15) / 1.965) ** 2.4, 0) ** (1 / 2.4)      # half width of the cabin at deck height: the deck stops at its walls
+fc = [z for z in np.linspace(-1.2, -3.95, 12)]; sheet([[(x * max(HB(z) - 0.03, 0.01), camber(x * max(HB(z) - 0.03, 0.01), z), z) for x in (-1, -0.75, -0.4, 0, 0.4, 0.75, 1)] for z in [-3.95] + [z for z in fz if z < -4.0]], 'gel', (0, 1, 0))
+for sx in both: sheet([[(sx * x, camber(x, z), z) for x in np.linspace(HB(z) - 0.03, min(hs(z) if z > -3.94 else 0, HB(z) - 0.1), 4)] for z in fc], 'gel', (0, 1, 0))
 def outline(w, zf, zs_, za, p=2.4, n=9, flat=3):      # plan of the house: straight sides, rounded nose; starboard aft -> bow -> port aft
     a = np.linspace(0, np.pi / 2, n); R = [(w, z) for z in np.linspace(za, zs_, flat, endpoint=False)] + [(w * max(np.cos(t), 0) ** (2 / p), zs_ + (zf - zs_) * np.sin(t) ** (2 / p)) for t in a]; return R + [(-x, z) for x, z in R[-2::-1]]
 ring = lambda y, *o, **k: A([(x, y(x, z) if callable(y) else y, z) for x, z in outline(*o, **k)])
@@ -104,9 +106,11 @@ for sx in both:
 # ---------------------------------------------------------------- house: raked, wrapped in dark glass between a belt and a brow
 ZA = -1.2; hw = lambda y: 1.215 - (y - 0.8) * 0.07; zn = lambda y: -4.12 + (y - 1.0) * 0.58
 hr_ = lambda y, i=0.0, yy=None: ring(yy if yy is not None else y, hw(y) - i, zn(y) + i, -2.15, ZA)
-K.loft([hr_(1.0, 0, lambda x, z: YS(z) - 0.04), hr_(1.0, -0.004, lambda x, z: YS(z) + 0.02), hr_(1.20), hr_(1.46), hr_(1.475, -0.014), hr_(1.495, -0.014), hr_(1.51, 0.012)], 'gel', cap=False)
-K.loft([hr_(1.505, 0.022), hr_(1.72, 0.022), hr_(1.945, 0.022)], 'glass', cap=False)
-K.loft([hr_(1.93, 0.012), hr_(1.94, -0.006), hr_(2.09, -0.006)], 'gel', cap=False)
+def open_aft(ob):      # the rings close on themselves: take away the faces that would wall up the door
+    bm = bmesh.new(); bm.from_mesh(ob.data); bmesh.ops.delete(bm, geom=[f for f in bm.faces if all(v.co.z > ZA - 0.03 for v in f.verts)], context='FACES'); bm.to_mesh(ob.data); bm.free()
+open_aft(K.loft([hr_(1.0, 0, lambda x, z: YS(z) - 0.04), hr_(1.0, -0.004, lambda x, z: YS(z) + 0.02), hr_(1.20), hr_(1.46), hr_(1.475, -0.014), hr_(1.495, -0.014), hr_(1.51, 0.012)], 'gel', cap=False))
+open_aft(K.loft([hr_(1.505, 0.022), hr_(1.72, 0.022), hr_(1.945, 0.022)], 'window', cap=False))
+open_aft(K.loft([hr_(1.93, 0.012), hr_(1.94, -0.006), hr_(2.09, -0.006)], 'gel', cap=False))
 lo, up = hr_(1.50, 0.010), hr_(1.94, 0.010); n = len(lo)
 for j in (1, 3, 6, 8): 
     for k in {j, n - 1 - j}: K.sweep([lo[k], (lo[k] + up[k]) / 2, up[k]], 0.020 if j < 5 else 0.016, 'gel', n=6)
@@ -115,13 +119,42 @@ for sx in both:      # wipers, grab rails along the house, vents
     P = [(sx * (hw(2.02) + 0.045), 2.0, z) for z in np.linspace(-1.5, -2.6, 6)]; K.sweep([(sx * hw(2.0), 2.0, -1.47)] + P + [(sx * hw(2.0), 2.0, -2.63)], 0.011, 'steel', n=8)
     for i in range(4): K.box((0.016, 0.014, 0.30), 'gel', (sx * (hw(1.2) + 0.004), 1.16 + i * 0.034, -1.72), rot=(0, 0, sx * 0.5), r=0.004, seg=1)
 # bulkhead: door, side window, frames
-K.box((2.72, 0.80, 0.09), 'gel', (0, 0.40, ZA), r=0.02); K.box((2.46, 1.34, 0.09), 'gel', (0, 1.42, ZA), r=0.025, seg=3)
+def wall(holes, z, m):      # the bulkhead as one skin with openings: wide below the rail, as wide as the house above it
+    xs = sorted({-1.36, -1.23, 1.23, 1.36, *[h for q in holes for h in q[:2]]}); ys = sorted({0.0, 0.80, 2.07, *[h for q in holes for h in q[2:]]})
+    for zz, o in ((z + 0.045, 1), (z - 0.045, -1)):
+        V, F, ix = [], [], {}
+        def v(x, y): return ix.setdefault((x, y), len(ix))
+        for x0, x1 in zip(xs, xs[1:]):
+            for y0, y1 in zip(ys, ys[1:]):
+                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                if (cy > 0.8 and abs(cx) > 1.23) or any(a < cx < b and c < cy < d for a, b, c, d in holes): continue
+                F.append([v(x0, y0), v(x1, y0), v(x1, y1), v(x0, y1)])
+        ob = K.mesh([(x, y, zz) for x, y in ix], F, m); me = ob.data
+        if sum(p.normal.z * p.area for p in me.polygons) * o < 0: me.flip_normals()
+    for a, b, c, d in holes: K.loft([A([(a, c, q), (b, c, q), (b, d, q), (a, d, q)]) for q in (z - 0.045, z + 0.045)], m, cap=False)
+    for sx in both: K.box((0.03, 0.82, 0.09), m, (sx * 1.35, 0.41, z), r=0.008); K.box((0.03, 1.28, 0.09), m, (sx * 1.222, 1.43, z), r=0.008); K.box((0.15, 0.03, 0.09), m, (sx * 1.29, 0.80, z), r=0.008)
+wall([(-0.43, 0.19, 0.10, 1.70), (0.33, 1.19, 1.51, 1.87)], ZA, 'gel')
 def frame(cx, cy, w, h, z, m, t=0.022, d=0.022):
     for s in both: K.box((t, h + t * 2, d), m, (cx + s * (w + t) / 2, cy, z), r=0.006); K.box((w, t, d), m, (cx, cy + s * (h + t) / 2, z), r=0.006)
-K.box((0.62, 1.60, 0.03), 'glass', (-0.12, 0.90, -1.158), r=0.008); frame(-0.12, 0.90, 0.62, 1.60, -1.150, 'gel', 0.035, 0.034); K.box((0.028, 1.60, 0.03), 'alu', (-0.12, 0.90, -1.147), r=0.006)
+K.box((0.62, 1.60, 0.012), 'window', (-0.12, 0.90, -1.158), r=0.008); frame(-0.12, 0.90, 0.62, 1.60, -1.150, 'gel', 0.035, 0.034); K.box((0.028, 1.60, 0.03), 'alu', (-0.12, 0.90, -1.147), r=0.006)
 K.box((0.80, 0.030, 0.10), 'gel', (-0.12, 0.05, -1.13), r=0.010); K.sweep(curve([(-0.35, 1.05, -1.142), (-0.35, 1.03, -1.10), (-0.35, 0.80, -1.10), (-0.35, 0.78, -1.142)], 4), 0.010, 'steel', n=8)
-K.box((0.86, 0.36, 0.03), 'glass', (0.76, 1.69, -1.158), r=0.008); frame(0.76, 1.69, 0.86, 0.36, -1.150, 'gel', 0.028, 0.03)
+K.box((0.86, 0.36, 0.012), 'window', (0.76, 1.69, -1.158), r=0.008); frame(0.76, 1.69, 0.86, 0.36, -1.150, 'gel', 0.028, 0.03)
 K.box((0.42, 0.30, 0.02), 'gel', (-0.86, 1.80, -1.152), r=0.008); K.box((0.36, 0.24, 0.02), 'black', (-0.86, 1.80, -1.146), r=0.008)      # chart lamp panel / speaker
+
+# ---------------------------------------------------------------- the cabin behind the glass: sole, liner, settee with a table to port, galley to starboard, steps down forward
+cw = lambda z: min(hs(z), HB(z) - 0.10) - 0.01; zi = list(np.linspace(-1.24, -3.42, 9)); fw_ = lambda z: min(cw(z), HB(z) - 0.32)
+sheet([[(x * fw_(z), 0.06, z) for x in (-1, 0, 1)] for z in zi], 'deck', (0, 1, 0))
+for sx in both: sheet([[(sx * fw_(z), 0.06, z), (sx * (fw_(z) + 0.02), 0.45, z), (sx * cw(z), camber(cw(z), z), z)] for z in zi], 'gel', (-sx, 0, 0))
+z = zi[-1]; sheet([[(x * cw(z), y, z) for x in (-1, -0.3, 0.3, 1)] for y in (0.06, 0.8, 1.50)], 'gel', (0, 0, 1)); K.box((0.62, 1.12, 0.02), 'deck', (0.05, 0.62, z + 0.012), r=0.006); K.box((0.52, 1.02, 0.02), 'vinyl', (0.05, 0.62, z + 0.020), r=0.010); K.box((0.62, 0.05, 0.03), 'deck', (-0.62, 1.10, z + 0.02), r=0.006); K.box((0.30, 0.22, 0.012), 'stripe', (-0.62, 1.28, z + 0.012), r=0.004); K.lathe([(0.018, 0), (0.018, 0.02), (0.010, 0.03)], 'steel', (0.27, 0.55, z + 0.02), (0, 0, 1), 10)
+K.box((0.50, 0.34, 1.62), 'gel', (-0.80, 0.23, -2.22), r=0.02); K.box((0.40, 0.34, 0.46), 'gel', (-0.38, 0.23, -2.82), r=0.02)
+for zz in (-1.70, -2.24, -2.78): K.box((0.50, 0.11, 0.52), 'vinyl', (-0.79, 0.455, zz), r=0.035, seg=3); K.box((0.11, 0.38, 0.52), 'vinyl', (-0.99 + 0.10 * sat((-zz - 2.3) / 0.6), 0.70, zz), rot=(0, 0, 0.12), r=0.035, seg=3)
+K.box((0.36, 0.11, 0.44), 'vinyl', (-0.37, 0.455, -2.82), r=0.035, seg=3); K.box((0.24, 0.24, 0.08), 'stripe', (-0.82, 0.63, -1.62), rot=(-0.35, 0.5, 0), r=0.035, seg=3); K.box((0.24, 0.24, 0.08), 'stripe', (-0.80, 0.63, -2.86), rot=(-0.3, -0.5, 0), r=0.035, seg=3)
+K.box((0.50, 0.030, 0.74), 'deck', (-0.29, 0.74, -2.16), r=0.012); K.lathe([(0.10, 0), (0.10, 0.012), (0.034, 0.03), (0.030, 0.62), (0.06, 0.665)], 'steel', (-0.29, 0.065, -2.16), (0, 1, 0), 14)
+K.box((0.52, 0.80, 1.46), 'gel', (0.80, 0.46, -2.32), r=0.012); K.box((0.56, 0.035, 1.50), 'black', (0.80, 0.878, -2.32), r=0.010); K.box((0.34, 0.012, 0.40), 'steel', (0.80, 0.892, -1.98), r=0.004); K.box((0.28, 0.010, 0.34), 'black', (0.80, 0.896, -1.98), r=0.004); K.sweep(curve([(0.98, 0.89, -1.98), (0.98, 1.10, -1.98), (0.86, 1.14, -1.98), (0.82, 1.06, -1.98)], 5), 0.011, 'steel', n=8)
+for zz in (-1.84, -2.32, -2.80): K.box((0.014, 0.62, 0.45), 'deck', (0.536, 0.46, zz), r=0.006); K.box((0.018, 0.016, 0.12), 'steel', (0.524, 0.70, zz), r=0.004)
+for zz in (-2.52, -2.80): K.lathe([(0.085, 0), (0.085, 0.008), (0.05, 0.010)], 'steel', (0.80, 0.896, zz), (0, 1, 0), 18)
+K.lathe([(0.028, 0), (0.034, 0.05), (0.036, 0.085)], 'port', (-0.20, 0.755, -2.00), (0, 1, 0), 14); K.box((0.26, 0.004, 0.36), 'vinyl', (-0.30, 0.758, -2.30), rot=(0, 0.25, 0), r=0.001, seg=1)      # a mug and the chart on the table
+for zz in (-1.75, -2.75): K.lathe([(0.10, 0), (0.10, 0.012), (0.080, 0.022)], 'gold', (0, 2.060, zz), (0, -1, 0), 20); K.lathe([(0.078, 0.018), (0.05, 0.034), (0.002, 0.038)], 'lamp', (0, 2.060, zz), (0, -1, 0), 18)
 
 # ---------------------------------------------------------------- one roof over house and helm, with a crown and rounded edges
 def roof(i, y, crown=0.0, sc=1.0):
@@ -208,7 +241,7 @@ for i in range(len(me.materials)):
 me.uv_layers.active = me.uv_layers['AO']; me.uv_layers['AO'].active_render = True; only(ob); t0 = time.time(); bpy.ops.object.bake(type='AO', margin=4)
 s = sc.render.image_settings; s.file_format = 'WEBP'; s.quality = 70; s.color_mode = 'RGB'; sc.view_settings.view_transform = 'Raw'; path = os.path.join(OUT, 'boat_ao.webp'); im.save_render(path, scene=sc); print('AO', os.path.getsize(path), round(time.time() - t0), 's', flush=True)
 if '--preview' in sys.argv:
-    COL = dict(gel=0xEFEEE8, hull=0xF3F2EE, bottom=0x16324E, stripe=0x12305A, glass=0x0A0E12, steel=0xB9C0C6, black=0x15171A, rubber=0x151515, vinyl=0xE6E0D2, deck=0xB08C62, skid=0xD5D6D2, alu=0xA7ADB2, gold=0xC79A3C, tank=0xD8B21E, lamp=0xFFF3C8, port=0xD02020, starboard=0x20B050)
+    COL = dict(gel=0xEFEEE8, hull=0xF3F2EE, bottom=0x16324E, stripe=0x12305A, glass=0x0A0E12, window=0x31424A, steel=0xB9C0C6, black=0x15171A, rubber=0x151515, vinyl=0xE6E0D2, deck=0xB08C62, skid=0xD5D6D2, alu=0xA7ADB2, gold=0xC79A3C, tank=0xD8B21E, lamp=0xFFF3C8, port=0xD02020, starboard=0x20B050)
     pv = ob.copy(); pv.data = me.copy(); sc.collection.objects.link(pv); ob.hide_render = True; pv.data.materials.clear()
     for nme in names: m = bpy.data.materials.new(nme); m.diffuse_color = tuple(lin(COL[nme])) + (1,); pv.data.materials.append(m)
     sc.render.engine = 'BLENDER_WORKBENCH'; sh = sc.display.shading; sh.light = 'STUDIO'; sh.color_type = 'MATERIAL'; sh.show_cavity = True; sh.cavity_type = 'BOTH'; sc.view_settings.view_transform = 'Standard'

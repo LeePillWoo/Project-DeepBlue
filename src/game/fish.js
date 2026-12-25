@@ -347,14 +347,15 @@
     return out;
   }
   // a fin with a thick root and a thin edge: two sheets over the outline. at(x, y, z) puts a fin-plane point into the body's space
-  function finGeo(edge, thick, at, uvAt, R = 3) {
-    const n = edge.length, b0 = edge[0], b1 = edge[n - 1], pos = [], uv = [], idx = [];
+  // move(x, y, r): how far a point swings when the fin beats (r: 0 at the root, 1 at the edge)
+  function finGeo(edge, thick, at, uvAt, R = 3, move = null) {
+    const n = edge.length, b0 = edge[0], b1 = edge[n - 1], pos = [], uv = [], idx = [], mv = [];
     for (const sd of [1, -1]) for (let i = 0; i < n; i++) for (let j = 0; j <= R; j++) {
       const e = i / (n - 1), r = j / R, bx = b0[0] + (b1[0] - b0[0]) * e, by = b0[1] + (b1[1] - b0[1]) * e, x = bx + (edge[i][0] - bx) * r, y = by + (edge[i][1] - by) * r;
-      const p = at(x, y, sd * thick * Math.pow(1 - r, 0.7) * Math.pow(Math.sin(Math.PI * M.clamp(e, 0.02, 0.98)), 0.4)); pos.push(p[0], p[1], p[2]); const w = uvAt(x, y); uv.push(w[0], w[1]);
+      const p = at(x, y, sd * thick * Math.pow(1 - r, 0.7) * Math.pow(Math.sin(Math.PI * M.clamp(e, 0.02, 0.98)), 0.4)); pos.push(p[0], p[1], p[2]); const w = uvAt(x, y); uv.push(w[0], w[1]); if (move) mv.push(...move(x, y, r));
     }
     for (let k = 0; k < 2; k++) for (let i = 0; i < n - 1; i++) for (let j = 0; j < R; j++) { const a = (k * n + i) * (R + 1) + j, c = a + R + 1; if (k) idx.push(a, a + 1, c, c, a + 1, c + 1); else idx.push(a, c, a + 1, c, c + 1, a + 1); }
-    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); if (move) g.setAttribute('aFin', new T.Float32BufferAttribute(mv, 3)); return g;
   }
   const PEC = { x: 18, y: 2, w: 124, h: 60 };      // where the paired fins are painted on the skin (px)
   const pecBox = (pc) => { const X = pc.pts.map((p) => p[0]), Y = pc.pts.map((p) => p[1]); return { x0: Math.min(...X), x1: Math.max(...X), y0: Math.min(...Y), y1: Math.max(...Y) }; };
@@ -363,26 +364,41 @@
   function buildGeo(sp, lod) {
     const N = lod ? 12 : 52, Mr = lod ? 8 : 24, parts = [], warp = lod ? 1.08 : 1.45, ug = gillAt(sp), mo = lod ? null : mouthOf(sp), sm = M.smooth;
     // body: gill covers stand out over the shoulder, the eyes sit in shallow sockets, the lips part
-    const pos = new Float32Array(N * Mr * 3), idx = [];
+    const pos = new Float32Array((N * Mr + 2) * 3), jaw = new Float32Array((N * Mr + 2) * 3), idx = [], H = Mr / 2;
+    const slit = (u) => mo.y - mo.drop * Math.min(u / mo.len, 1), GAPE = 0.42;      // height of the mouth line; how far (rad) the jaw drops when wide open
+    const hinge = mo && [0.5 - mo.len * 1.04 * sp.body, slit(mo.len)], drop = (x, y, a) => { const dx = Math.max(x - hinge[0], 0), dy = y - hinge[1], c = Math.cos(a), s = Math.sin(a); return [dx * c + dy * s - dx, -dx * s + dy * c - dy]; };
     for (let i = 0; i < N; i++) {
       const u = Math.pow(i / (N - 1), warp), [t, b, w] = profAt(sp, u), x = 0.5 - u * sp.body;
       for (let j = 0; j < Mr; j++) {
-        const a = (j / Mr) * Math.PI * 2, s = Math.sin(a), c = Math.cos(a), o = (i * Mr + j) * 3; let k = 1;
-        const y = (s >= 0 ? t : b) * s;
+        const o = (i * Mr + j) * 3; let a = (j / Mr) * Math.PI * 2, k = 1;
+        const split = mo ? 1 - sm(mo.len, mo.len * 1.7, u) : 0, below = j > H;      // rings at the mouth are cut in two along its line: upper lip on columns 0 and H, lower lip just under them
+        if (split && below) a = M.lerp(a, Math.PI + ((j - H - 1) / (H - 2)) * Math.PI, split);
+        const s = Math.sin(a), c = Math.cos(a); let y = (s >= 0 ? t : b) * s;
+        if (split) { const l = slit(u), e = 0.0007; y = M.lerp(y, below ? l - e - (b + l) * Math.max(-s, 0) : l + e + (t - l) * Math.max(s, 0), split); }
         if (!lod && !sp.wrap) {
           k += 0.055 * sm(ug * 0.45, ug * 0.9, u) * (1 - sm(ug + 0.002, ug + 0.02, u)) * Math.pow(Math.abs(c), 0.5) * sm(-0.98, -0.5, s) * (1 - sm(0.55, 0.9, s));
           if (!sp.eye.z) { const d = Math.hypot((u - sp.eye.u) * sp.body, y - sp.eye.y) / (sp.eye.r * 1.9); k -= 0.07 * Math.exp(-d * d) * Math.abs(c); }
           if (mo && u < mo.len) { const d = (y - (mo.y - mo.drop * (u / mo.len))) / 0.0055; k -= 0.22 * Math.exp(-d * d) * (1 - u / mo.len) * Math.abs(c); }
         }
         pos[o] = x; pos[o + 1] = y; pos[o + 2] = k * w * Math.sign(c) * Math.pow(Math.abs(c), 0.85);
+        if (mo) {
+          const wt = 1 - sm(mo.len * 1.0, mo.len * 1.9, u), d = drop(x, y, below ? GAPE : -GAPE * 0.22); jaw[o] = d[0] * wt; jaw[o + 1] = d[1] * wt;
+          jaw[o + 2] = Math.sign(c) * 0.10 * w * sm(ug * 0.6, ug * 0.95, u) * (1 - sm(ug + 0.002, ug + 0.02, u)) * Math.pow(Math.abs(c), 0.6);      // the gill covers lift with the breath
+        }
       }
     }
     for (let i = 0; i < N - 1; i++) for (let j = 0; j < Mr; j++) { const j2 = (j + 1) % Mr, a = i * Mr + j, b = i * Mr + j2, c = a + Mr, d = b + Mr; idx.push(a, b, c, b, d, c); }
+    {      // close the snout: one tip for the upper lip, one for the lower
+      const [t, b] = profAt(sp, 0), l = mo ? slit(0) : 0, up = N * Mr, dn = up + 1;
+      for (const [v, y, a] of [[up, l + 0.0007 + t * 0.35, -GAPE * 0.22], [dn, l - 0.0007 - b * 0.35, GAPE]]) { const x = 0.5 + Math.min(t, 0.02) * 0.45; pos.set([x, y, 0], v * 3); if (mo) { const d = drop(x, y, a); jaw.set([d[0], d[1], 0], v * 3); } }
+      for (let j = 0; j < H; j++) idx.push(up, j + 1, j); for (let j = H + 1; j < Mr - 1; j++) idx.push(dn, j + 1, j);
+      if (!mo) idx.push(up, dn, H, dn, H + 1, H, up, 0, dn, dn, 0, Mr - 1);
+    }
     for (let j = 1; j < Mr - 1; j++) idx.push((N - 1) * Mr, (N - 1) * Mr + j, (N - 1) * Mr + j + 1);
     const body = new T.BufferGeometry();
-    body.setAttribute('position', new T.BufferAttribute(pos, 3)); body.setIndex(idx); body.computeVertexNormals();
+    body.setAttribute('position', new T.BufferAttribute(pos, 3)); body.setIndex(idx); body.computeVertexNormals(); if (mo) body.setAttribute('aJaw', new T.BufferAttribute(jaw, 3));
     if (sp.wrap) {      // wide, flat bodies: v runs round the girth (belly → flank → back) rather than with height, so the pattern is not smeared across the back
-      const uv = new Float32Array(N * Mr * 2);
+      const uv = new Float32Array((N * Mr + 2) * 2); for (const v of [N * Mr, N * Mr + 1]) uv.set([0, (pos[v * 3 + 1] + 0.25) / 0.5], v * 2);
       for (let i = 0; i < N; i++) {
         const [t, b] = profAt(sp, Math.pow(i / (N - 1), warp));
         for (let j = 0; j < Mr; j++) { const s = 0.5 + Math.asin(Math.sin((j / Mr) * Math.PI * 2)) / Math.PI, o = (i * Mr + j) * 2; uv[o] = 0.5 - pos[(i * Mr + j) * 3]; uv[o + 1] = (-b + (t + b) * s + 0.25) / 0.5; }
@@ -399,10 +415,10 @@
     } else {
       for (const f of sp.fins) {
         const long = Math.hypot(f.p[0][0] - f.p[f.p.length - 1][0], 0) > 0.2, e = finEdge(f.p, f.spines ? f.spines * 4 : long ? 28 : 16, f.spines).map(([u, y]) => [0.5 - u * sp.body, y]);
-        if (paired(f)) { const w = profAt(sp, f.p[0][0])[2] * 0.42, y0 = f.p[0][1]; for (const sd of [1, -1]) parts.push(finGeo(e, 0.003, (x, y, z) => [x, y0 + (y - y0) * 0.92, sd * (w + (y0 - y) * 0.42) + z], (x, y) => side(x, Math.min(y, -profAt(sp, (0.5 - x) / sp.body)[1] * 1.03 - 0.006)))); }      // painted clear of the pale belly
-        else parts.push(finGeo(e, 0.0045, (x, y, z) => [x, y, z], side));
+        if (paired(f)) { const w = profAt(sp, f.p[0][0])[2] * 0.42, y0 = f.p[0][1]; for (const sd of [1, -1]) parts.push(finGeo(e, 0.003, (x, y, z) => [x, y0 + (y - y0) * 0.92, sd * (w + (y0 - y) * 0.42) + z], (x, y) => side(x, Math.min(y, -profAt(sp, (0.5 - x) / sp.body)[1] * 1.03 - 0.006)), 3, (x, y, r) => [0, 0, sd * 0.016 * r * r])); }      // painted clear of the pale belly
+        else parts.push(finGeo(e, sp.wrap ? 0.011 : 0.0045, (x, y, z) => [x, y, z], side, 3, (x, y, r) => [0, 0, (sp.wrap ? 0.002 : 0.009) * r * r]));
       }
-      const tail = finGeo(finEdge(sp.tail, 40), Math.max(sp.prof[sp.prof.length - 1][3] * 0.8, 0.004), (x, y, z) => [x, y, z], side, 5); if (sp.fluke) tail.rotateX(-Math.PI / 2); parts.push(tail);
+      const tail = finGeo(finEdge(sp.tail, 40), Math.max(sp.prof[sp.prof.length - 1][3] * (sp.wrap ? 1.25 : 0.8), 0.004), (x, y, z) => [x, y, z], side, 5); if (sp.fluke) tail.rotateX(-Math.PI / 2); parts.push(tail);
     }
     // pectoral fins, a little cupped
     const pc = sp.pec, [, , pw] = profAt(sp, pc.u), bx = pecBox(pc);
@@ -411,15 +427,17 @@
       const sAx = new T.Vector3(-Math.cos(pc.sw) * Math.cos(pc.dr), -Math.sin(pc.dr), Math.sin(pc.sw) * Math.cos(pc.dr) * sd).normalize();
       const ref = pc.vert ? new T.Vector3(0, 1, 0) : new T.Vector3(1, 0, 0);
       const tAx = ref.clone().addScaledVector(sAx, -ref.dot(sAx)).normalize(), nAx = new T.Vector3().crossVectors(sAx, tAx).multiplyScalar(sd), q = new T.Vector3();
-      parts.push(finGeo(lod ? pc.pts : finEdge(pc.pts, 18), lod ? 0.001 : 0.004, (x, y, z) => { q.copy(O).addScaledVector(sAx, x).addScaledVector(tAx, y).addScaledVector(nAx, z - x * x * 0.5 / Math.max(bx.x1, 0.08) * 0.5); return [q.x, q.y, q.z]; },
-        (x, y) => [(PEC.x + ((x - bx.x0) / (bx.x1 - bx.x0)) * PEC.w) / TW, 1 - (PEC.y + (1 - (y - bx.y0) / (bx.y1 - bx.y0)) * PEC.h) / TH], lod ? 1 : 3));
+      parts.push(finGeo(lod ? pc.pts : finEdge(pc.pts, 18), lod ? 0.001 : sp.wrap ? 0.010 : 0.004, (x, y, z) => { q.copy(O).addScaledVector(sAx, x).addScaledVector(tAx, y).addScaledVector(nAx, z - x * x * 0.5 / Math.max(bx.x1, 0.08) * 0.5); return [q.x, q.y, q.z]; },
+        (x, y) => [(PEC.x + ((x - bx.x0) / (bx.x1 - bx.x0)) * PEC.w) / TW, 1 - (PEC.y + (1 - (y - bx.y0) / (bx.y1 - bx.y0)) * PEC.h) / TH], lod ? 1 : 3,
+        lod || sp.wrap || sp.hammer || sp === SP.shark ? null : (x) => { const k = Math.pow(M.sat(x / bx.x1), 1.4) * bx.x1 * 0.42; return [nAx.x * k, nAx.y * k, nAx.z * k]; }));
     }
     // eyes: a ball in a lidded rim
     if (!lod) {
       const e = sp.eye, [et, , ew] = profAt(sp, e.u);
       for (const sd of [1, -1]) {
         const z = (e.z || ew * Math.sqrt(Math.max(1 - Math.pow(e.y / et, 2), 0.1))) * sd, x = 0.5 - e.u * sp.body;
-        parts.push(constUV(G.xf(G.sph(e.r, 16, 10), [x, e.y, z - e.r * 0.5 * sd], [sd * Math.PI / 2, 0, 0]), 6 / TW, 1 - 2 / TH, 60 / TH));
+        parts.push(constUV(G.xf(G.sph(e.r, 16, 10), [x, e.y, z - e.r * 0.5 * sd], [sd * Math.PI / 2, 0, 0]), 6 / TW, 1 - 62 / TH, -60 / TH));
+        parts.push(constUV(G.xf(G.sph(e.r * 0.17, 8, 6), [x + e.r * 0.34, e.y + e.r * 0.42, z + e.r * 0.30 * sd]), 6 / TW, 1 - 69 / TH));      // the glint that makes an eye look wet
         if (!e.z) parts.push(constUV(G.xf(G.torus(e.r * 0.9, e.r * 0.15, 6, 20), [x, e.y, z - e.r * 0.02 * sd], [0, sd * (e.u < 0.2 ? 0.32 : 0.1), 0]), 6 / TW, 1 - 58 / TH));
       }
     }
@@ -448,12 +466,12 @@
         const e = finEdge(pts, spines ? spines * 4 : 36, spines).map(conv), n = e.length - 1, a = e[0], b = e[n], bx = (a[0] + b[0]) / 2, by = (a[1] + b[1]) / 2;
         for (const x of [c, g2]) { x.save(); x.beginPath(); e.forEach((q, i) => (i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]))); x.closePath(); }
         let far = 0; for (const q of e) far = Math.max(far, Math.hypot(q[0] - bx, q[1] - by));
-        const gr = c.createRadialGradient(bx, by, far * 0.1, bx, by, far); gr.addColorStop(0, 'rgba(255,255,255,0.10)'); gr.addColorStop(0.6, 'rgba(0,0,0,0)'); gr.addColorStop(1, 'rgba(0,0,0,0.34)');
+        const gr = c.createRadialGradient(bx, by, far * 0.1, bx, by, far); gr.addColorStop(0, 'rgba(255,255,255,0.05)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.20)'); gr.addColorStop(0.8, 'rgba(255,255,255,0.05)'); gr.addColorStop(1, 'rgba(0,0,0,0.42)');
         c.fillStyle = col; c.fill(); c.fillStyle = gr; c.fill(); c.lineWidth = 6; c.strokeStyle = col; c.stroke(); c.clip(); g2.clip();
         const rays = spines || Math.round(M.clamp(far / 7, 10, 34));
         for (let k = 1; k < rays * (spines ? 1 : 2); k++) {
           const f = k / (rays * (spines ? 1 : 2)), q = e[Math.round(f * n)], r0 = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], main = spines || k % 2 === 0;
-          c.strokeStyle = main ? 'rgba(0,0,0,0.26)' : 'rgba(255,255,255,0.09)'; c.lineWidth = main ? 1.6 : 1.2; c.beginPath(); c.moveTo(r0[0], r0[1]); c.lineTo(q[0], q[1]); c.stroke();
+          c.strokeStyle = main ? 'rgba(0,0,0,0.44)' : 'rgba(255,255,255,0.20)'; c.lineWidth = main ? 1.6 : 1.2; c.beginPath(); c.moveTo(r0[0], r0[1]); c.lineTo(q[0], q[1]); c.stroke();
           g2.strokeStyle = main ? '#dcdcdc' : '#a8a8a8'; g2.lineWidth = spines ? 4 : main ? 2.6 : 1.4; g2.beginPath(); g2.moveTo(r0[0], r0[1]); g2.lineTo(q[0], q[1]); g2.stroke();
         }
         c.restore(); g2.restore();
@@ -471,8 +489,8 @@
         c.fillStyle = g; c.fillRect(px, y0 - 3, 1, y1 - y0 + 6);
       }
       g2.fillStyle = '#909090'; g2.fill(shape);
-      const ug = gillAt(sp), smooth_ = sp.wrap || sp.hammer || sp === SP.shark, size = sp.scale || (smooth_ ? 0 : 0.42);
-      if (size) for (const [x, tile, al] of [[g2, 0, 0.55], [c, 1, 0.5]]) {      // scales behind the gill cover, fading out on the cheek
+      const ug = gillAt(sp), smooth_ = sp.wrap || sp.hammer || sp === SP.shark, size = sp.scale || (smooth_ ? 0 : 0.5);
+      if (size) for (const [x, tile, al] of [[g2, 0, 0.85], [c, 1, 0.85]]) {      // scales behind the gill cover, fading out on the cheek
         const pt = x.createPattern(scales()[tile], 'repeat'); pt.setTransform(new DOMMatrix().scale(size, size)); x.save(); x.clip(shape); x.fillStyle = pt; x.globalAlpha = al; x.fillRect(X(ug + 0.012), 0, W, H); x.globalAlpha = al * 0.35; x.fillRect(X(ug * 0.55), 0, X(ug * 0.45 + 0.012), H); x.restore();
       }
       for (let i = 0; i < 1600; i++) {      // speckle
@@ -487,26 +505,33 @@
         c.save(); c.clip(shape); c.strokeStyle = 'rgba(0,0,0,0.30)'; c.lineWidth = 5; edge(c, ug + 0.006, 0.034); c.stroke(); c.strokeStyle = 'rgba(0,0,0,0.13)'; c.lineWidth = 3; edge(c, ug * 0.74, 0.02); c.stroke(); c.restore();
         lineAt(g2, h, ug + 0.02, 0.97, 0.6, '#5a5a5a', 2.5); lineAt(c, h, ug + 0.02, 0.97, 0.6, 'rgba(0,0,0,0.16)', 2);
       }
+      if (!smooth_) {      // the head has no scales: skin mottled in soft patches, a pale cheek, a rim of light on the gill cover
+        c.save(); c.clip(shape); for (let i = 0; i < 130; i++) { const u = h.r() * ug, [t, b] = h.prof(u), y = -b + (t + b) * h.r(), r = 3 + h.r() * 10; const gr = c.createRadialGradient(X(u), Y(y), 0, X(u), Y(y), r), v = h.r() < 0.5 ? '255,250,235' : '10,8,6'; gr.addColorStop(0, `rgba(${v},0.13)`); gr.addColorStop(1, `rgba(${v},0)`); c.fillStyle = gr; c.fillRect(X(u) - r, Y(y) - r, r * 2, r * 2); }
+        c.strokeStyle = 'rgba(255,250,235,0.28)'; c.lineWidth = 4; { const [t, b] = h.prof(ug - 0.006); c.beginPath(); c.moveTo(X(ug - 0.028), Y(t * 0.6)); c.quadraticCurveTo(X(ug + 0.024), Y((t - b) * 0.2), X(ug - 0.038), Y(-b * 0.84)); c.stroke(); } c.restore();
+      }
       const mo = mouthOf(sp);
-      if (mo) for (const [x, col, lw] of [[g2, '#303030', 7], [c, 'rgba(18,8,8,0.72)', 3.5]]) { x.strokeStyle = col; x.lineWidth = lw; x.lineCap = 'round'; x.beginPath(); x.moveTo(X(0), Y(mo.y)); x.quadraticCurveTo(X(mo.len * 0.6), Y(mo.y - mo.drop * 0.35), X(mo.len), Y(mo.y - mo.drop)); x.stroke(); }
-      if (!sp.eye.z && !smooth_) { const ex = X(sp.eye.u), ey = Y(sp.eye.y), R = sp.eye.r * W; const g = c.createRadialGradient(ex, ey, R * 0.8, ex, ey, R * 1.7); g.addColorStop(0, 'rgba(0,0,0,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(ex, ey, R * 1.7, 0, 7); c.fill(); c.fillStyle = 'rgba(0,0,0,0.6)'; for (const d of [0.022, 0.031]) { c.beginPath(); c.arc(X(Math.max(sp.eye.u - d - sp.eye.r, 0.012)), Y(sp.eye.y + 0.006), 2, 0, 7); c.fill(); } }
+      if (mo && !smooth_) for (const [d, col, lw] of [[-7, 'rgba(255,240,225,0.26)', 7], [8, 'rgba(255,240,225,0.34)', 8], [15, 'rgba(0,0,0,0.20)', 4]]) { c.strokeStyle = col; c.lineWidth = lw; c.lineCap = 'round'; c.beginPath(); c.moveTo(X(0), Y(mo.y) + d); c.quadraticCurveTo(X(mo.len * 0.6), Y(mo.y - mo.drop * 0.35) + d, X(mo.len * 0.97), Y(mo.y - mo.drop) + d * 0.5); c.stroke(); }      // lips
+      if (mo) for (const [x, col, lw] of [[g2, '#303030', 7], [c, 'rgba(18,8,8,0.92)', 4.5]]) { x.strokeStyle = col; x.lineWidth = lw; x.lineCap = 'round'; x.beginPath(); x.moveTo(X(0), Y(mo.y)); x.quadraticCurveTo(X(mo.len * 0.6), Y(mo.y - mo.drop * 0.35), X(mo.len), Y(mo.y - mo.drop)); x.stroke(); }
+      if (!sp.eye.z && !smooth_) { const ex = X(sp.eye.u), ey = Y(sp.eye.y), R = sp.eye.r * W; const g = c.createRadialGradient(ex, ey, R * 0.8, ex, ey, R * 1.7); g.addColorStop(0, 'rgba(0,0,0,0.35)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.beginPath(); c.arc(ex, ey, R * 1.7, 0, 7); c.fill(); c.fillStyle = 'rgba(0,0,0,0.6)'; { const nx = X(Math.max((sp.eye.u - sp.eye.r) * 0.62, 0.012)), ny = Y(sp.eye.y * 0.85); c.save(); c.translate(nx, ny); c.rotate(-0.5); c.beginPath(); c.ellipse(0, 0, 4.2, 1.9, 0, 0, 7); c.fill(); c.fillStyle = 'rgba(255,255,255,0.22)'; c.beginPath(); c.ellipse(0.5, -3, 4.6, 1.2, 0, 0, 7); c.fill(); c.restore(); } }
       // swatches (top-left corner is never covered by a body): eye gradient strip + the paired fins
       const eg = c.createLinearGradient(0, 2, 0, 62);
-      eg.addColorStop(0, '#020203'); eg.addColorStop(0.25, '#050506'); eg.addColorStop(0.29, '#e8e2c8'); eg.addColorStop(0.32, st.iris); eg.addColorStop(0.5, st.iris); eg.addColorStop(0.6, '#1a1612'); eg.addColorStop(0.7, st.back); eg.addColorStop(1, st.back);
-      c.fillStyle = eg; c.fillRect(0, 0, 14, 64); g2.fillStyle = '#808080'; g2.fillRect(0, 0, 14 + PEC.w + 14, 66);
+      eg.addColorStop(0, '#020203'); eg.addColorStop(0.155, '#050506'); eg.addColorStop(0.17, '#f4ecd0'); eg.addColorStop(0.195, st.iris); eg.addColorStop(0.27, st.iris); eg.addColorStop(0.315, '#1a1612'); eg.addColorStop(0.36, '#1a1612'); eg.addColorStop(0.42, st.back); eg.addColorStop(1, st.back);      // from the middle of the pupil outward
+      c.fillStyle = eg; c.fillRect(0, 0, 14, 64); c.fillStyle = '#ffffff'; c.fillRect(0, 64, 14, 10); g2.fillStyle = '#808080'; g2.fillRect(0, 0, 14 + PEC.w + 14, 66);
       const pb = pecBox(sp.pec), pcol = sp.pecCol || st.fin; c.fillStyle = pcol; c.fillRect(14, 0, PEC.w + 12, 66);
       fin(sp.pec.pts, (p) => [PEC.x + ((p[0] - pb.x0) / (pb.x1 - pb.x0)) * PEC.w, PEC.y + (1 - (p[1] - pb.y0) / (pb.y1 - pb.y0)) * PEC.h], pcol);
     }, { repeat: false, aniso: 8 });
     // height → normal map
     const src = g2.getImageData(0, 0, TW, TH).data, nm = g2.createImageData(TW, TH), d = nm.data, at = (x, y) => src[(Math.min(Math.max(y, 0), TH - 1) * TW + Math.min(Math.max(x, 0), TW - 1)) * 4];
-    for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const dx = (at(x + 1, y) - at(x - 1, y)) / 95, dy = (at(x, y + 1) - at(x, y - 1)) / 95, l = 1 / Math.sqrt(dx * dx + dy * dy + 1), o = (y * TW + x) * 4; d[o] = 127.5 - dx * l * 127.5; d[o + 1] = 127.5 + dy * l * 127.5; d[o + 2] = 127.5 + l * 127.5; d[o + 3] = 255; }
+    for (let y = 0; y < TH; y++) for (let x = 0; x < TW; x++) { const dx = (at(x + 1, y) - at(x - 1, y)) / 72, dy = (at(x, y + 1) - at(x, y - 1)) / 72, l = 1 / Math.sqrt(dx * dx + dy * dy + 1), o = (y * TW + x) * 4; d[o] = 127.5 - dx * l * 127.5; d[o + 1] = 127.5 + dy * l * 127.5; d[o + 2] = 127.5 + l * 127.5; d[o + 3] = 255; }
     g2.putImageData(nm, 0, 0); const nor = new T.CanvasTexture(hc); nor.anisotropy = 4;
     return { tex, nor };
   }
 
-  // vertex deformation shared by every fish material (uSwim: phase, amplitude, bend, -)
+  // vertex deformation shared by every fish material (uSwim: phase, amplitude, bend, how far the mouth is held open)
   const SWIM = /* glsl */ `
-uniform vec4 uSwim;
+uniform vec4 uSwim; attribute vec3 aJaw, aFin;
+// mouth and gill covers open with each breath (uSwim.w opens them further), paired fins scull, the others ripple; models without these attributes stay as they are
+vec3 fishMove(vec3 p, float ph){ return p + aJaw * clamp(0.11 + 0.10 * sin(ph * 0.6) + uSwim.w, 0.0, 1.1) + aFin * (sin(ph * 0.85 + p.x * 15.0) + 0.25); }
 float swimOff(float x, float ph){ float t = clamp(0.5 - x, 0.0, 1.0); return sin(ph - t * 6.0) * uSwim.y * (0.012 + 0.11 * t * t) + uSwim.z * t * t * 0.3; }
 float swimSlope(float x, float ph){ return (swimOff(x + 0.01, ph) - swimOff(x - 0.01, ph)) * 50.0; }
 `;
@@ -521,7 +546,12 @@ float swimSlope(float x, float ph){ return (swimOff(x + 0.01, ph) - swimOff(x - 
       const id = key + (lod ? '_lod' : '');
       const real = SP[key].real, A = DB.Assets;
       if (!cache[id] && real && A.has(real)) {     // scanned/modelled asset from Fab, already in fish space (+x snout, length 1)
-        const part = A.parts(real)[0], m = A.maps(real, part.mat), geo = A.geo(real, 0).clone();
+        const part = A.parts(real)[0], m = A.maps(real, part.mat); let geo = A.geo(real, 0).clone();
+        if (real === 'fab_shark') {      // packed lying on its side, with the eyes as a part of their own: set it upright and give the eyes back (black, with a glint)
+          const uv = geo.attributes.uv, n = geo.attributes.normal, at = (z) => { let b = 0; for (let i = 0; i < n.count; i++) if (n.getZ(i) * z > n.getZ(b) * z) b = i; return [uv.getX(b), uv.getY(b)]; }, one = (g, [u, v]) => { const a = new Float32Array(g.attributes.position.count * 2); for (let i = 0; i < a.length; i += 2) { a[i] = u; a[i + 1] = v; } g.setAttribute('uv', new T.BufferAttribute(a, 2)); return g; };
+          const eyes = one(A.geo(real, 1).clone(), at(1)), pale = at(-1); eyes.computeBoundingBox(); const b = eyes.boundingBox;
+          geo = G.merge([geo, eyes, ...[1, -1].map((s) => one(new T.SphereGeometry(0.0016, 6, 4).translate(b.max.x - 0.003, s > 0 ? b.max.y - 0.0004 : b.min.y + 0.0004, b.max.z - 0.004), pale))]); geo.rotateX(-Math.PI / 2);
+        }
         geo.computeBoundingSphere(); geo.boundingSphere.radius *= 1.25;
         cache[id] = { geo, tex: m.map, nor: m.normalMap, col: !!part.col };
       }
@@ -542,7 +572,7 @@ float swimSlope(float x, float ph){ return (swimOff(x + 0.01, ph) - swimOff(x - 
         Object.assign(sh.uniforms, u);
         sh.vertexShader = SWIM + 'varying float vWorldY;\n' + sh.vertexShader
           .replace('#include <beginnormal_vertex>', `vec3 objectNormal = vec3(normal); objectNormal.x -= swimSlope(position.x, uSwim.x) * objectNormal.${ax}; objectNormal = normalize(objectNormal);`)
-          .replace('#include <begin_vertex>', `vec3 transformed = vec3(position); transformed.${ax} += swimOff(position.x, uSwim.x);`)
+          .replace('#include <begin_vertex>', `vec3 transformed = fishMove(position, uSwim.x); transformed.${ax} += swimOff(position.x, uSwim.x);`)
           .replace('#include <project_vertex>', '#include <project_vertex>\n vWorldY = (modelMatrix * vec4(transformed, 1.0)).y;');
         sh.fragmentShader = 'uniform float uWaterY; uniform vec3 uSeaCol; varying float vWorldY;\n' + sh.fragmentShader
           .replace('#include <dithering_fragment>', `#include <dithering_fragment>

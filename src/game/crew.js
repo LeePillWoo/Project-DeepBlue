@@ -83,6 +83,31 @@
   // turn a bone about an axis of the world, remembered like the fingers so the mixer finds it as it left it
   function lean(bone, axis, ang) { const rest = bone.quaternion.clone(); turn(bone, axis, ang, 1); bone.updateMatrixWorld(true); held.set(bone, { rest, set: bone.quaternion.clone() }); }
   const hold = { c: V3(), a: V3(), r: 0, out: V3() };
+  // she comes with one flat photo texture; what it shows is told apart here so that knit, leather and skin catch the light differently.
+  // The folds and seams in the photo also stand out in relief, and the knit shows its ribs up close. Colours stay as they are.
+  function wear(m) {
+    m.onBeforeCompile = (s) => {
+      s.fragmentShader = s.fragmentShader
+        .replace('void main() {', `float gCloth, gShoe;
+          float fold(vec2 p){ vec3 c = texture2D(map, p).rgb; return c.g + c.b * 0.6; }
+          float hsh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+          float nse(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hsh(i), hsh(i + vec2(1.0, 0.0)), f.x), mix(hsh(i + vec2(0.0, 1.0)), hsh(i + 1.0), f.x), f.y); }
+          float knit(vec2 p, float near){ return (sin(p.x * 5200.0) * 0.6 + sin(p.y * 5200.0 + step(0.0, sin(p.x * 5200.0)) * 3.14) * 0.4) * near * 0.012 + (nse(vec2(p.x * 9.0 + p.y * 14.0, p.y * 46.0 - p.x * 12.0)) + 0.5 * nse(vec2(p.x * 24.0, p.y * 95.0))) * 0.05; }
+          void main() {`)
+        .replace('#include <map_fragment>', `#include <map_fragment>
+          { vec3 c = diffuseColor.rgb; gCloth = smoothstep(0.02, 0.10, c.b - max(c.r, c.g * 0.75)); vec2 p = vMapUv;
+            gShoe = step(0.295, p.x) * step(p.x, 0.625) * step(p.y, 0.375) * smoothstep(0.62, 0.74, c.g / max(c.r, 0.01));
+            float near = 1.0 - smoothstep(0.0002, 0.0007, fwidth(p.x) + fwidth(p.y)); diffuseColor.rgb *= 1.0 + gCloth * (knit(p, near) * 5.0 - 0.18); }`)
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(mix(0.62, 0.92, gCloth), 0.30, gShoe);')
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          { vec2 p = vMapUv, dx = dFdx(p), dy = dFdy(p); float near = 1.0 - smoothstep(0.0002, 0.0007, fwidth(p.x) + fwidth(p.y)), k = mix(0.006, 0.030, gCloth) + 0.02 * gShoe, h = fold(p) + gCloth * knit(p, near);
+            float hx = (fold(p + dx) + gCloth * knit(p + dx, near) - h) * k, hy = (fold(p + dy) + gCloth * knit(p + dy, near) - h) * k;
+            vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx); float det = dot(sx, r1); det *= float(gl_FrontFacing) * 2.0 - 1.0;
+            normal = normalize(abs(det) * normal - clamp(vec3(sign(det) * (hx * r1 + hy * r2)), -0.6 * abs(det), 0.6 * abs(det))); }`)
+        .replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * gCloth * 0.35 * pow(1.0 - max(dot(normal, normalize(vViewPosition)), 0.0), 3.0) * (reflectedLight.indirectDiffuse + reflectedLight.directDiffuse);      // fibres at the edge\n#include <opaque_fragment>');
+    };
+    m.needsUpdate = true;
+  }
   const Crew = (DB.Crew = {
     ch: null, post: 'deck', k: 0, cheerT: 0, look: 0, w: { idle: 1, walk: 0, dance: 0 },
 
@@ -91,7 +116,7 @@
       ch.group.position.set(POST.deck.x, 0, POST.deck.z); ch.group.rotation.y = POST.deck.yaw;
       DB.Boat.group.add(ch.group);
       for (const k of ['idle', 'walk', 'dance']) { ch.actions[k].play(); ch.actions[k].setEffectiveWeight(this.w[k]); }
-      this.b = ch.bones;
+      this.b = ch.bones; ch.group.traverse((o) => { if (o.isSkinnedMesh) wear(o.material); });
     },
     setPost(p) { this.post = p; },
     cheer(sec = 5) { this.cheerT = Math.max(this.cheerT, sec); },

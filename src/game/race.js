@@ -35,15 +35,30 @@
       const tex = DB.canvasTex(8, 64, (c, w, h) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, 'rgba(120,255,240,0)'); g.addColorStop(0.55, 'rgba(120,255,240,0.32)'); g.addColorStop(1, 'rgba(160,255,245,0.85)'); c.fillStyle = g; c.fillRect(0, 0, w, h); }, { repeat: false });
       this.veil = new T.Mesh(new T.PlaneGeometry(1, 3.4).translate(0, 1.5, 0), new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide, transparent: true, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor, depthWrite: false, toneMapped: false, fog: false }));
       this.veil.visible = false; this.group.add(this.veil);
-      const A = DB.Assets;
-      if (A.has('npc_boat_wood')) {
-        const hull = A.object('npc_boat_wood'), red = (m) => { const n = m.clone(); n.color.setRGB(1, 0.42, 0.3); return n; };      // same yard, painted red to be told from the fishing boat
-        hull.traverse((o) => { if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(red) : red(o.material); });
-        this.rival = DB.Sea.addBoat({ id: 'rival', label: '라이벌', model: hull, fix: Math.PI / 2, wl: 0.2, scale: 0.9, x: 0, z: 0, h: 0, L: 10.5, W: 2.6, w0: 2.8, r: 2.6, swing: 0 });
-        DB.Sea.addCrew(this.rival, -0.1, 2.4, Math.PI);
-      }
+      this.rival = DB.Sea.addBoat({ id: 'rival', label: '라이벌', model: this.racer(), fix: 0, wl: 0, scale: 1.08, x: 0, z: 0, h: 0, L: 9.8, W: 2.6, w0: 2.8, r: 2.6, swing: 0 });
+      DB.Sea.addCrew(this.rival, -0.39, 1.13, Math.PI);
       this._m = new T.Matrix4(); this._q = new T.Quaternion(); this._e = new T.Euler(); this._s = V3(1, 1, 1); this._p = V3(); this._c = new T.Color();
       this.reset();
+    },
+    // the rival's boat: red and white, number 7, twin outboards. Paint and gauges are drawn here; the shape comes from tools/blender/racer.py
+    racer() {
+      const A = DB.Assets, g = new T.Group(), ph = (o) => new T.MeshPhysicalMaterial(Object.assign({ clearcoat: 0.7, clearcoatRoughness: 0.12, roughness: 0.3, side: T.DoubleSide }, o)), st = (o) => new T.MeshStandardMaterial(o);
+      const mats = {
+        red: ph({ color: 0xb3140f }), white: ph({ color: 0xeeeeea }), dark: ph({ color: 0x14171b, roughness: 0.42, clearcoat: 0.2 }), steel: st({ color: 0xd4d9dc, metalness: 1, roughness: 0.24 }),
+        vinyl: st({ color: 0xd9d4c6, roughness: 0.6 }), mat: st({ color: 0x2c3137, roughness: 0.95 }), lamp: st({ color: 0xfff4d6, emissive: 0xfff0c8, emissiveIntensity: 0.4, roughness: 0.3 }), gauge: st({ color: 0xe9ece6, emissive: 0x99a49a, emissiveIntensity: 0.25, roughness: 0.4 }),
+        // the ocean pass keeps its own numbers in the alpha channel, so glass must not write there
+        glass: ph({ color: 0x24343c, roughness: 0.06, transparent: true, opacity: 0.42, depthWrite: false, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor }),
+      };
+      // number plates: UVs are (-z, y) in metres on both sides, so the port one is drawn the other way round
+      const plate = (flip) => { const t = DB.canvasTex(512, 256, (c, w, h) => { c.fillStyle = '#f4f4ee'; c.fillRect(0, 0, w, h); if (flip) { c.translate(w, 0); c.scale(-1, 1); } c.fillStyle = '#14171b'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `italic 900 ${h * 0.92}px Arial, sans-serif`; c.fillText('7', w / 2, h * 0.53); }, { repeat: false }); return t; };
+      mats.plateS = ph({ map: plate(false) }); mats.plateP = ph({ map: plate(true) });
+      const ao = A.maps('rig_racer').orm; ao.channel = 1;
+      A.parts('rig_racer').forEach((p, i) => {
+        const geo = A.geo('rig_racer', i), m = mats[p.name]; m.aoMap = ao;
+        if (/^plate/.test(p.name)) { const q = geo.attributes.position, uv = new Float32Array(q.count * 2); geo.computeBoundingBox(); const b = geo.boundingBox; for (let k = 0; k < q.count; k++) uv.set([(b.max.z - q.getZ(k)) / (b.max.z - b.min.z), (q.getY(k) - b.min.y) / (b.max.y - b.min.y)], k * 2); geo.setAttribute('uv', new T.BufferAttribute(uv, 2)); }
+        const o = new T.Mesh(geo, m); o.name = p.name; g.add(o);
+      });
+      return g;
     },
     // the rival runs at a pace between gold and silver; once beaten he goes a little quicker than your best
     pace(c) { const p = COURSES[c].par, b = DB.Voyage.d ? DB.Voyage.d.races[c].best : 0, base = p[0] * 0.55 + p[1] * 0.45; return b && b < base ? Math.max(b * 0.985, p[0] * 0.86) : base; },

@@ -72,15 +72,22 @@
 
       // ---- island
       const isl = (this.island = new T.Group()); isl.position.set(I.x, 0, I.z); grp.add(isl);
-      const wet = (mat, lo = 0.4, hi = 2.8, dark = 0.4) => {      // dark, glossy band where the swell washes the rock (narrower and lighter on sand)
+      const wash = (this.wash = { value: 0 }), wet = (mat, lo = 0.4, hi = 2.8, dark = 0.4, foam = 0) => {      // dark, glossy band where the swell washes the rock (narrower and lighter on sand)
         const band = `(1.0 - smoothstep(${lo.toFixed(2)}, ${hi.toFixed(2)}, vWy))`;
         mat.onBeforeCompile = (sh) => {
-          sh.vertexShader = 'varying float vWy;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vWy = (modelMatrix * vec4(transformed, 1.0)).y;');
-          sh.fragmentShader = 'varying float vWy;\n' + sh.fragmentShader
-            .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= mix(1.0, ${dark.toFixed(2)}, ${band});`)
-            .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.22, ${band});`);
+          sh.uniforms.uWash = wash;
+          sh.vertexShader = 'varying float vWy; varying vec2 vWp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n { vec4 wq = modelMatrix * vec4(transformed, 1.0); vWy = wq.y; vWp = wq.xz; }');
+          sh.fragmentShader = `varying float vWy; varying vec2 vWp; uniform float uWash;
+            float wh(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5); }
+            float wn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(wh(i), wh(i + vec2(1.0, 0.0)), f.x), mix(wh(i + vec2(0.0, 1.0)), wh(i + 1.0), f.x), f.y); }
+            // the last of each wave running up: a ragged line of foam that climbs, thins out and slides back, leaving lace behind it
+            float surf(){ float s = uWash * 0.55 + wn(vWp * 0.10) * 5.0, n = wn(vWp * 1.1) * 0.5 + wn(vWp * 3.7 + 7.0) * 0.3 + wn(vWp * 9.3) * 0.2, top = 0.36 + 0.22 * sin(s) + (n - 0.5) * 0.36, back = smoothstep(top - 0.55, top, vWy) * step(vWy, top), cell = abs(wn(vWp * 5.5 + n * 2.0) - 0.5) * 2.0;
+              return clamp(smoothstep(0.075, 0.0, abs(vWy - top + 0.04)) * (0.55 + 0.6 * wn(vWp * 14.0)) + back * smoothstep(0.30, 0.04, cell) * 0.75 + smoothstep(0.10, -0.1, vWy) * 0.5, 0.0, 1.0); }
+          ` + sh.fragmentShader
+            .replace('#include <color_fragment>', `#include <color_fragment>\n diffuseColor.rgb *= mix(1.0, ${dark.toFixed(2)}, ${band});${foam ? ' float srf = surf(); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.90, 0.92), srf * 0.9);' : ''}`)
+            .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.22, ${band});${foam ? ' roughnessFactor = mix(roughnessFactor, 0.8, srf);' : ''}`);
         };
-        mat.customProgramCacheKey = () => `wet${lo}_${hi}_${dark}`;
+        mat.customProgramCacheKey = () => `wet${lo}_${hi}_${dark}_${foam}`;
         return mat;
       };
       const rockMat = {};
@@ -100,7 +107,7 @@
       }
       const bg = new T.BufferGeometry(); bg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); bg.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); bg.setIndex(idx); bg.computeVertexNormals();
       const sand = A.texSet('coast_sand_01');
-      isl.add(new T.Mesh(bg, wet(new T.MeshStandardMaterial({ map: sand.map, normalMap: sand.normalMap, normalScale: new T.Vector2(1, -1), roughness: 0.92, color: new T.Color(2.1, 1.95, 1.7) }), 0.05, 0.75, 0.55)));
+      isl.add(new T.Mesh(bg, wet(new T.MeshStandardMaterial({ map: sand.map, normalMap: sand.normalMap, normalScale: new T.Vector2(1, -1), roughness: 0.92, color: new T.Color(2.1, 1.95, 1.7) }), 0.35, 1.25, 0.50, 1)));
       this.colliders.push({ x: I.x + BX, z: I.z + BZ, r: BR * 0.72 });
       // things on the beach
       const put = (obj, lx, lz, ry = 0, s = 1, dy = 0, tilt = 0) => { obj.position.set(lx, this.beachY(lx, lz) + dy, lz); obj.rotation.set(tilt, ry, tilt * 0.6); obj.scale.setScalar(s); isl.add(obj); return obj; };
@@ -127,7 +134,7 @@
       if (A.has('dutch_ship_medium')) {
         const hull = new T.Group(), SC = 1.6;
         A.parts('dutch_ship_medium').forEach((p, i) => hull.add(new T.Mesh(A.geo('dutch_ship_medium', i), A.stdMaterial('dutch_ship_medium', p.mat, { side: T.DoubleSide }))));
-        if (A.has('dutch_ship_sails')) hull.add(new T.Mesh(A.geo('dutch_ship_sails', 0), A.stdMaterial('dutch_ship_sails', A.parts('dutch_ship_sails')[0].mat, { side: T.DoubleSide })));
+        hull.add(new T.Mesh(A.geo('rig_sails', 0), this.canvas()));
         hull.add(this.makeFlag(2.6, 1.6, -1.2, 23.2, 0));
         this.addBoat({ id: 'ship', label: '해적선', model: hull, fix: Math.PI / 2, wl: 0.75, scale: SC, x: I.x + 62, z: I.z - 96, h: 2.2, L: 34, W: 7.5, w0: 1.5, r: 15, swing: 0.05 });
       }
@@ -165,6 +172,15 @@
       this.flockC = V3(0, 0, 0);
     },
 
+    // the worn canvas on the pirates' yards (tools/blender/sails.py): lit from behind, the cloth lets some sun through
+    canvas(color = 0xffffff) {
+      const m = DB.Assets.stdMaterial('rig_sails', 0, { color: new T.Color(color), side: T.DoubleSide, roughness: 0.95 });
+      m.onBeforeCompile = (s) => {
+        s.uniforms.uSunD = { value: DB.Env.sunDir }; s.uniforms.uSunC = { value: DB.Env.sunColor };
+        s.fragmentShader = 'uniform vec3 uSunD, uSunC;\n' + s.fragmentShader.replace('#include <opaque_fragment>', 'outgoingLight += diffuseColor.rgb * uSunC * 0.11 * max(-dot(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), (viewMatrix * vec4(uSunD, 0.0)).xyz), 0.0);\n#include <opaque_fragment>');
+      };
+      return m;
+    },
     // model: Object3D whose bow may point anywhere — `fix` turns it to the game's boat frame (bow = -z), wl = model height of the waterline
     addBoat(o) {
       const obj = new T.Group(), inner = new T.Group();
@@ -206,7 +222,7 @@
 
     update(dt, camera) {
       if (!this.group.visible) return;
-      this.t += dt; const t = this.t, B = DB.Boat.group.position;
+      this.t += dt; if (this.wash) this.wash.value = this.t; const t = this.t, B = DB.Boat.group.position;
       // boats
       for (const b of this.boats) {
         if (b.path) {      // steaming round a big circle
