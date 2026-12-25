@@ -53,4 +53,11 @@ for (const [name, o] of Object.entries(DB.Rig.GRIPS)) for (const left of [true, 
   const list = Object.values(DB.Species).filter((s) => s.prof), wrong = list.filter((s) => !sound(DB.Fish.build(s, false)) || !sound(DB.Fish.build(s, true))).map((s) => s.key); check('every built fish has sound geometry', !wrong.length, `${list.length} species ${wrong.join(' ')}`);
   const tris = Math.max(...list.map((s) => DB.Fish.build(s, false).attributes.position.count / 3)); check('close-up fish stay light', tris < 9000, `${tris} triangles at most`);
 }
+// every packed model the scripts name must still be in a pack
+{
+  const packs = JSON.parse(rd('assets/manifest.js').match(/DBA_PACKS=(\[.*\]);/)[1]).map((p) => rd(`assets/${p.name}.js`)).join('\n');
+  const names = new Set(scripts.flatMap((f) => [...rd(f).matchAll(/\b(?:A|Assets)\.(?:geo|parts|maps|object)\('([\w-]+)'(?!\s*\+)/g)].map((m) => m[1]))), gone = [...names].filter((n) => !new RegExp(`["'.]${n}["'\\]=:]`).test(packs));
+  check('every model the game asks for is packed', !gone.length, `${names.size} names ${gone.join(' ')}`);
+  check('one salvage model for each tier', ctx.DBA.models.rig_cargo.parts.length >= 3);
+}
 console.log(bad ? `${bad} failed` : 'all good'); process.exit(bad ? 1 : 0);

@@ -8,6 +8,7 @@
   const WL = -0.72;
   const HB = (z) => 1.55 * (1 - Math.pow(M.sat((-z - 0.6) / 5.0), 2.3));     // half beam at sheer
   const YS = (z) => 0.74 + 0.38 * Math.pow(M.sat((-z + 1) / 6.6), 1.5);       // sheer height
+  const YC = (z) => -0.85 + 0.98 * Math.pow(M.sat((-z - 1.5) / 4.1), 2);      // chine height (same curve as tools/blender/boat.py)
 
   // ------------------------------------------------------------------ textures
   function teakRailTex() {
@@ -203,6 +204,22 @@
   };
 
   // ------------------------------------------------------------------ boat
+  // a season's use on white gelcoat: a tea-coloured line above the boot stripe, runs below everything that drains, rubs from the quay.
+  // Drawn in metres (along: -z, up: y), the way the modelled hull carries its UVs
+  function hullTex() {
+    const t = DB.canvasTex(2048, 512, (c, w, h) => {
+      const q = M.rng(31), sx = w / 10, sy = h / 2.5, X = (a) => (a + 4.2) * sx, Y = (y) => (y + 1) * sy, foot = (a) => M.lerp(YC(-a), YS(-a), 0.2);      // the canvas is upside down: v runs from the keel up
+      c.fillStyle = '#fff'; c.fillRect(0, 0, w, h);
+      for (let x = 0; x < w; x += 2) { const a = x / sx - 4.2, y = foot(a), k = 0.10 + 0.07 * M.noise2(a * 3.1, 4) + 0.05 * M.noise2(a * 14, 9), g = c.createLinearGradient(0, Y(y - 0.02), 0, Y(y + k * 1.7)); g.addColorStop(0, 'rgba(150,120,62,0.50)'); g.addColorStop(0.35, 'rgba(170,146,92,0.26)'); g.addColorStop(1, 'rgba(190,175,130,0)'); c.fillStyle = g; c.fillRect(x, Y(y - 0.05), 2, k * 1.7 * sy + 0.07 * sy); }
+      const run = (a, y, len, wd, col, k) => { const g = c.createLinearGradient(0, Y(y), 0, Y(y - len)); g.addColorStop(0, `rgba(${col},${k})`); g.addColorStop(0.5, `rgba(${col},${k * 0.45})`); g.addColorStop(1, `rgba(${col},0)`); c.fillStyle = g; c.beginPath(); c.moveTo(X(a - wd / 2), Y(y)); c.lineTo(X(a + wd / 2), Y(y)); c.lineTo(X(a + wd * 0.2 + (q() - 0.5) * 0.02), Y(y - len)); c.lineTo(X(a - wd * 0.2), Y(y - len)); c.fill(); };
+      for (const [a, y, n, wd] of [[-0.9, 0.08, 7, 0.2], [-2.9, 0.08, 7, 0.2], [-1.9, 0.09, 12, 0.36], [2.05, 0.28, 4, 0.2], [2.75, 0.36, 4, 0.2], [3.45, 0.46, 4, 0.2]]) for (let i = 0; i < n; i++) run(a + (q() - 0.5) * wd, y, 0.14 + q() * 0.34, 0.012 + q() * 0.03, q() < 0.4 ? '128,72,34' : '70,66,58', 0.16 + q() * 0.22);
+      for (let i = 0; i < 26; i++) run(-4 + q() * 9.3, 0.62 + q() * 0.1, 0.2 + q() * 0.5, 0.008 + q() * 0.02, '92,88,78', 0.05 + q() * 0.08);
+      c.lineCap = 'round'; for (let i = 0; i < 70; i++) { const a = -3.9 + q() * 6.5, y = -0.2 + q() * 0.62, l = 0.05 + Math.pow(q(), 2) * 0.7; c.strokeStyle = q() < 0.75 ? `rgba(60,62,66,${0.08 + q() * 0.2})` : `rgba(40,70,110,${0.1 + q() * 0.15})`; c.lineWidth = 0.7 + q() * 1.3; c.beginPath(); c.moveTo(X(a), Y(y)); c.quadraticCurveTo(X(a + l / 2), Y(y + (q() - 0.5) * 0.03), X(a + l), Y(y + (q() - 0.5) * 0.05)); c.stroke(); }
+      for (let i = 0; i < 9; i++) { const a = -3.6 + q() * 5.5, y = 0.1 + q() * 0.3, g = c.createRadialGradient(0, 0, 0, 0, 0, 1); g.addColorStop(0, 'rgba(40,42,46,0.16)'); g.addColorStop(1, 'rgba(40,42,46,0)'); c.save(); c.translate(X(a), Y(y)); c.scale(30 + q() * 50, 6 + q() * 9); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); c.restore(); }      // black smears from fenders
+    });
+    t.repeat.set(1 / 10, 1 / 2.5); t.offset.set(0.42, 0.2); return t;
+  }
+
   const Boat = (DB.Boat = {
     Finder, WL, group: new T.Group(), eyeLocal: V3(-0.3, 1.62, 2.5), speed: 0, heading: 0,
     vy: 0, vp: 0, vr: 0, pitch: 0, roll: 0, y: -WL, t: 0, anchor: V3(0, 0, 0),
@@ -221,6 +238,7 @@
       // --- hull, house, roof, helm and fittings: one mesh per material, sharing one map of contact shadows (second UVs)
       const ao = DB.Assets.maps('rig_boat').orm; ao.channel = 1;
       this.parts = {};
+      { const g = DB.Assets.geo('rig_boat', DB.Assets.parts('rig_boat').findIndex((p) => p.name === 'hull')), n = g.attributes.normal, u = g.attributes.uv; for (let i = 0; i < u.count; i++) if (n.getZ(i) > 0.9) u.setX(i, -4.12 + u.getX(i) * 0.05); }      // the transom takes only the waterline stain, not the marks of the sides
       DB.Assets.parts('rig_boat').forEach((p, i) => { const m = mats[p.name]; m.aoMap = ao; (this.parts[p.name] = add(DB.Assets.geo('rig_boat', i), m)).name = p.name; });
 
       // --- the wheel is its own mesh: it turns with the rudder
@@ -263,7 +281,7 @@
       const ph = (o) => new T.MeshPhysicalMaterial(o), st = (o) => new T.MeshStandardMaterial(o);
       return {
         gel: ph({ color: 0xf1f0ea, roughness: 0.32, clearcoat: 0.35, clearcoatRoughness: 0.2, side: T.DoubleSide }),
-        hull: ph({ color: 0xf3f2ee, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1, side: T.DoubleSide }),
+        hull: ph({ map: hullTex(), color: 0xf3f2ee, roughness: 0.22, clearcoat: 0.6, clearcoatRoughness: 0.1, side: T.DoubleSide }),
         bottom: st({ color: 0x0b2038, roughness: 0.75, side: T.DoubleSide }),
         stripe: ph({ color: 0x0a1c33, roughness: 0.25, clearcoat: 0.6, side: T.DoubleSide }),
         skid: st({ color: 0xdcdcd6, roughness: 0.85, bumpMap: ns, bumpScale: 0.6 }),
@@ -275,6 +293,8 @@
         steel: st({ color: 0xe2e6e9, metalness: 1, roughness: 0.13 }),
         black: st({ color: 0x0c0d0e, roughness: 0.42 }),
         glass: ph({ color: 0x030507, roughness: 0.05, metalness: 0.2, clearcoat: 1, clearcoatRoughness: 0.03 }),
+        // tinted panes one can look through; the ocean pass keeps its own numbers in the alpha channel, so they must not write there
+        window: ph({ color: 0x141d22, roughness: 0.05, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0.03, side: T.DoubleSide, transparent: true, opacity: 0.36, depthWrite: false, blending: T.CustomBlending, blendSrc: T.SrcAlphaFactor, blendDst: T.OneMinusSrcAlphaFactor, blendSrcAlpha: T.ZeroFactor, blendDstAlpha: T.OneFactor }),
         vinyl: st({ color: 0xeeeae0, roughness: 0.55 }),
         rubber: st({ color: 0x0e0e0e, roughness: 0.85 }),
         alu: st({ color: 0xc9cdd0, metalness: 0.9, roughness: 0.35 }),

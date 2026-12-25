@@ -103,6 +103,10 @@
     out.setAttribute('normal', new T.BufferAttribute(nor, 3));
     out.setAttribute('uv', new T.BufferAttribute(uv, 2));
     if (col) out.setAttribute('color', new T.BufferAttribute(col, 3));
+    for (const k of ['aJaw', 'aFin']) if (parts.some((g) => g.attributes[k])) {      // how fish move their mouths and fins (fish.js)
+      const a = new Float32Array(n * 3); let q = 0; for (const g of parts) { if (g.attributes[k]) a.set(g.attributes[k].array, q * 3); q += g.attributes.position.count; }
+      out.setAttribute(k, new T.BufferAttribute(a, 3));
+    }
     return out;
   };
   // box with rounded edges

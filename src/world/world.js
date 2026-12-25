@@ -13,6 +13,7 @@
     bommies,
     deepDir: { x: -0.8, z: 0.6 },                 // direction from the reef toward blue water
     island: { x: -150, z: 215 },                  // the pirate island (sea.js builds it); the seabed shoals toward it
+    wreck: { x: -46, z: 22, floor: -25 },
     // seabed height (negative = below sea level)
     height(x, z) {
       const e = x * this.deepDir.x + z * this.deepDir.z;
@@ -32,6 +33,9 @@
       }
       const di = Math.hypot(x - this.island.x, z - this.island.z);
       if (di < 250) h = Math.max(h, -3 - Math.max(di - 45, 0) * 0.42);
+      // a sandy terrace on the slope, long side along it: the wreck lies there
+      const wk = this.wreck, wx = x - wk.x, wz = z - wk.z, al = wx * 0.6 + wz * 0.8, ac = wx * this.deepDir.x + wz * this.deepDir.z, k = 1 - M.smooth(0.55, 1.35, Math.hypot(al / 17, ac / 9));
+      if (k > 0) h += (wk.floor - ac * 0.10 - h) * k;
       return h + 0.5 * (M.fbm2(x * 0.31, z * 0.31, 3) - 0.5);
     },
     depth(x, z) { return -this.height(x, z); },

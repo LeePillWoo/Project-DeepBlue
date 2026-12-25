@@ -7,7 +7,9 @@
   const V3 = (x, y, z) => new T.Vector3(x, y, z);
   const YAX = V3(0, 1, 0), _a = V3(), _b = V3(), _c = V3(), _d = V3(), _e = new T.Euler(0, 0, 0, 'YZX'), _q = new T.Quaternion(), _m = new T.Matrix4(), _s = V3();
   const f0 = V3(), f1 = V3(), s0 = V3(), s1 = V3();      // segment end points handed to segDist (which owns _a.._d)
-  const SILVER = { jack: 1.0, amberjack: 0.9, tuna: 1.0, marlin: 0.85, sailfish: 0.8, mahi: 0.7, seabream: 0.5, parrotfish: 0.3, grouper: 0.14, giantGrouper: 0.12, shark: 0.28, greatWhite: 0.3, pyjama: 0.1, mullet: 0.9, seadragon: 0.03, whaleShark: 0.1, hammerhead: 0.26, manta: 0.05 };
+  // sharks: height of the line between back and belly, its softness, how dark the back and how pale the belly
+  const COAT = { shark: { tone: [-0.012, 0.016, 0.92, 1.35] }, greatWhite: { tone: [-0.022, 0.010, 0.50, 1.55] } };
+  const SILVER = { jack: 1.0, amberjack: 0.9, tuna: 1.0, marlin: 0.85, sailfish: 0.8, mahi: 0.7, seabream: 0.5, parrotfish: 0.3, grouper: 0.14, giantGrouper: 0.12, shark: 0.10, greatWhite: 0.06, pyjama: 0.1, mullet: 0.9, seadragon: 0.03, whaleShark: 0.1, hammerhead: 0.26, manta: 0.05 };
   // behaviour: shy = flee radius (m), cruise / burst speed (m/s), hp, hover height above the seabed, roam radius
   const AI = {
     grouper: { shy: 2.6, cruise: 0.45, burst: 3.6, hp: 95, hover: 0.9, roam: 5 }, giantGrouper: { shy: 2.0, cruise: 0.35, burst: 3.0, hp: 210, hover: 1.4, roam: 6 },
@@ -91,6 +93,13 @@
     return (_octo = g);
   }
 
+  // the turtle's painted shell, with more between its lights and darks and warmer, so the plates still show in green water
+  function shell(g0) {
+    const g = g0.clone(), c = g.attributes.color, a = new Float32Array(c.count * 3), m = [0, 0, 0]; for (let i = 0; i < c.count; i++) { m[0] += c.getX(i); m[1] += c.getY(i); m[2] += c.getZ(i); }
+    const l0 = (m[0] + m[1] + m[2]) / c.count / 3;
+    for (let i = 0; i < c.count; i++) { const l = (c.getX(i) + c.getY(i) + c.getZ(i)) / 3, k = Math.pow(l / l0, 0.45) * 2.3; a[i * 3] = c.getX(i) * k * 1.35; a[i * 3 + 1] = c.getY(i) * k; a[i * 3 + 2] = c.getZ(i) * k * 0.95; }
+    g.setAttribute('color', new T.BufferAttribute(a, 3)); return g;
+  }
   const Dive = (DB.Dive = {
     active: false, pos: V3(), vel: V3(), o2: 1, depth: 0, maxDepth: 40, bag: [], torch: false, loaded: true, sprint: false,
     targets: [], sharks: [], warn: '', sharkNear: 0, danger: 0, prompt: '', t: 0, breathT: 0, blackout: 0, hurt: 0, marker: null, spear: { state: 'loaded', pos: V3(), vel: V3(), prev: V3(), t: 0, fish: null },
@@ -135,7 +144,7 @@
     // ---------------------------------------------------------------- creatures
     makeFish(key, L) {
       const f = DB.Fish.get(key), sp = DB.Species[key];
-      const mat = DB.UW.material({ map: f.tex, normalMap: f.nor, normalFlip: f.up ? 1 : -1, vertexColors: f.col, swim: !sp.wing, swimV: sp.swimV, wing: sp.wing, silver: SILVER[key] || 0.5, side: T.DoubleSide });
+      const mat = DB.UW.material({ map: f.tex, normalMap: f.nor, normalFlip: f.up ? 1 : -1, vertexColors: f.col, swim: !sp.wing, swimV: sp.swimV, wing: sp.wing, silver: SILVER[key] || 0.5, side: T.DoubleSide, coat: COAT[key] });
       const mesh = new T.Mesh(f.geo, mat); mesh.scale.setScalar(L); mesh.rotation.order = 'YZX'; mesh.frustumCulled = false;
       return mesh;
     },
@@ -263,7 +272,7 @@
       this.meets = [];
       for (const k of MEET) if (k.has) for (let i = 0; i < k.n; i++) {
         const sp = DB.Species[k.key], L = sp.L[0] + rnd() * (sp.L[1] - sp.L[0]);
-        const mesh = k.key === 'turtle' ? new T.Mesh(A.geo('fab_turtle', 0), UW.material({ vertexColors: true, flap: true, detail: R.detailTex, detailScale: 3.5 })) : this.makeFish(k.key, L);
+        const mesh = k.key === 'turtle' ? new T.Mesh(shell(A.geo('fab_turtle', 0)), UW.material({ vertexColors: true, flap: true, emis: 0.05, detail: R.detailTex, detailScale: 3.5 })) : this.makeFish(k.key, L);
         mesh.rotation.order = 'YZX'; mesh.frustumCulled = false; mesh.scale.setScalar(L); R.group.add(mesh);
         const h = k.at ? { x: k.at[i][0], z: k.at[i][1] } : k.roam ? spot(false, 40) || { x: 6 + i * 7, z: 9 } : { x: -8 + i * 26 + (k.key === 'pyjama' ? 15 : 0), z: 8 - i * 24 };
         const y = Math.min(W.height(h.x, h.z) + k.alt[0] + rnd() * (k.alt[1] - k.alt[0]), (k.top || -1.4) - 0.4);
@@ -646,7 +655,7 @@
             if (S.fish) this.bagFish(S.fish);
             S.state = 'reload'; this.reloadT = 0; this.flying.visible = false; this.line.mesh.visible = false; DB.emit('reload');
           } else { S.pos.addScaledVector(d, step / len); S.vel.copy(d).multiplyScalar(-1); }
-          if (S.fish) { const f = S.fish; f.pos.copy(S.pos); if (f.mesh) { f.phase += dt * 24; f.mesh.position.copy(f.pos); f.mesh.material.uniforms.uSwim.value.set(f.phase, 1.5, 0, 0); } if (Math.random() < dt * 14) DB.FX.cloud(S.pos.x, S.pos.y, S.pos.z, 1, 0.35, 0.01, 0.01, 0.25, 4); }
+          if (S.fish) { const f = S.fish; f.pos.copy(S.pos); if (f.mesh) { f.phase += dt * 24; f.mesh.position.copy(f.pos); f.mesh.material.uniforms.uSwim.value.set(f.phase, 1.5, 0, 0.6); } if (Math.random() < dt * 14) DB.FX.cloud(S.pos.x, S.pos.y, S.pos.z, 1, 0.35, 0.01, 0.01, 0.25, 4); }
         }
       } else if (S.state === 'reload') {
         this.reloadT += dt;

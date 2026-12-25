@@ -41,8 +41,6 @@ export const MODELS = [
   // ---- fab: Megascans reef dressing + real fish
   { name: 'fab_corals_a', out: 'fab', glb: 'thai_beach_corals_pack_ufzkbcjfa_mid.glb', split: true, tex: T2 },
   { name: 'fab_corals_b', out: 'fab', glb: 'thai_beach_corals_pack_uf3kbggfa_mid.glb', split: true, tex: T2 },
-  { name: 'fab_coral_c', out: 'fab', glb: 'thai_beach_coral_ufilajjfa_mid.glb', split: true, tex: T2 },
-  { name: 'fab_coral_d', out: 'fab', glb: 'thai_beach_coral_ufnwacrfa_mid.glb', split: true, tex: T2 },
   { name: 'fab_coral_set', out: 'fab', glb: 'coast_african_coral_set_02_yltqbfv_mid.glb', split: true, tex: T2 },
   { name: 'fab_coral_stone', out: 'fab', glb: 'coral_stone_wfdrdbbr_mid.glb', split: true, tex: T2 },
   { name: 'fab_starfish', out: 'fab', glb: 'starfish_ue3lfejhw_mid.glb', split: true, tex: T1 },
@@ -77,7 +75,6 @@ export const MODELS = [
   { name: 'npc_boat_wood', out: 'sea', glb: 'fishing_boat.glb', tex: TB },
   { name: 'npc_boat_aberdeen', out: 'sea', prep: 'fishing_boat_catling.glb', from: 'fishing_boat_charliecatling.glb', merge: true, metal: true, tex: TB },
   { name: 'npc_trawler', out: 'sea', prep: 'trawler.glb', from: 'trawler.glb', merge: true, metal: true, tex: TS },
-  { name: 'dutch_ship_sails', out: 'sea', ph: 'dutch_ship_medium', res: '2k', only: /sails/i, tex: { diff: 1024, nor: 512, orm: 256 } },
 ];
 
 export const TEXTURES = [

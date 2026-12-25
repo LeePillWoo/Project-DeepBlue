@@ -23,8 +23,6 @@
 
 - **Thai Beach Corals Pack** — Quixel Megascans · `fab_corals_a`
 - **Thai Beach Corals Pack** — Quixel Megascans · `fab_corals_b`
-- **Thai Beach Coral** — Quixel Megascans · `fab_coral_c`
-- **Thai Beach Coral** — Quixel Megascans · `fab_coral_d`
 - **Coast African Coral Set 02** — Quixel Megascans · `fab_coral_set`
 - **Coral Stone** — Quixel Megascans · `fab_coral_stone`
 - **Starfish** — Quixel Megascans · [Fab](https://www.fab.com/listings/0ed53ffd-2df3-4352-821d-f46059dad9cb) · `fab_starfish`
@@ -73,7 +71,7 @@ Personal 등급으로 받은 것은 개인·연 매출 10만 달러 이하 팀�
 ## Blender Studio — Human Base Meshes v1.4.1 (CC0)
 
 - [Body Female - Realistic](https://download.blender.org/demo/asset-bundles/human-base-meshes/) — Dan Ulrich · 1인칭 팔(맨손·잠수 장갑)과 잠수하는 몸의 바탕. 라이선스는 묶음 파일(.blend) 안의 에셋 정보에 CC0 로 적혀 있습니다.
-- 잠수 장비(조끼·공기통·호흡기·마스크·오리발 등), 작살총, 플레이어 보트, 만타가오리, 리프의 산호·해초·바위 일부는 `tools/blender` 의 스크립트로 직접 만든 것입니다.
+- 잠수 장비(조끼·공기통·호흡기·마스크·오리발 등), 작살총, 플레이어 보트와 라이벌 경주 보트, 인양 화물(부품 궤짝·배 엔진·청동 대포), 범선의 돛, 만타가오리, 리프의 산호·해초·바위 일부는 `tools/blender` 의 스크립트로 직접 만든 것입니다.
 
 ## 코드
 

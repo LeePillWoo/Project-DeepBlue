@@ -317,7 +317,7 @@
         }
         case 'trophy': {
           const f = this.fish; this.landT += dt;
-          f.mesh.rotation.set(0, this.landT * 0.55 + 1.2, 0.0); f.u.uSwim.value.set(this.t * 3, 0.5, 0, 0);
+          f.mesh.rotation.set(0, this.landT * 0.55 + 1.2, 0.0); f.u.uSwim.value.set(this.t * 3, 0.5, 0, 0.12 + 0.3 * Math.pow(Math.max(Math.sin(this.t * 1.3), 0), 4));
           if ((this.landT > 1.2 && inp.mouseDown(0)) || this.landT > 9) {
             this.rig.remove(f.mesh); f.mesh.material.dispose(); this.fish = null; this.state = 'idle'; this.base.visible = true; this.lure.visible = true;
             this.lurePos.copy(this.tip).y -= 0.8; this.lurePrev.copy(this.lurePos); DB.emit('trophyDone');
@@ -458,7 +458,7 @@
     placeFish(f, amp) {
       const m = f.mesh;
       m.position.copy(f.pos); m.rotation.set(f.roll || 0, f.head - Math.PI / 2, f.pitchA || 0);
-      f.u.uSwim.value.set(f.phase, amp, 0, 0);
+      f.u.uSwim.value.set(f.phase, amp, 0, amp > 0.9 || f.jump ? 0.45 : 0.1);      // hooked, it fights with its mouth open
       f.u.uWaterY.value = f.jump ? DB.Ocean.height(f.pos.x, f.pos.z) : f.pos.y + f.depth;
     },
 

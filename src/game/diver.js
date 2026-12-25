@@ -6,6 +6,15 @@
   const V3 = (x, y, z) => new T.Vector3(x, y, z), X = V3(1, 0, 0), Y = V3(0, 1, 0), HALF = new T.Quaternion().setFromAxisAngle(Y, Math.PI);
   const q = new T.Quaternion(), qh = new T.Quaternion(), a = V3(), b = V3(), e = new T.Euler();
 
+  // the same body for the middle distance: corners within a few centimetres of each other, on the same bone and the same patch of texture, fall together.
+  // Only the index is new, so it moves and wears exactly what the full one does
+  function coarse(g, cell) {
+    const P = g.attributes.position, U = g.attributes.uv, S = g.attributes.skinIndex, seen = new Map(), to = new Int32Array(P.count), idx = [];
+    for (let i = 0; i < P.count; i++) { const k = [Math.round(P.getX(i) / cell), Math.round(P.getY(i) / cell), Math.round(P.getZ(i) / cell), S.getX(i), Math.floor(U.getX(i) * 10), Math.floor(U.getY(i) * 10)].join(); if (!seen.has(k)) seen.set(k, i); to[i] = seen.get(k); }
+    for (let i = 0; i < g.index.count; i += 3) { const x = to[g.index.getX(i)], y = to[g.index.getX(i + 1)], z = to[g.index.getX(i + 2)]; if (x !== y && y !== z && z !== x) idx.push(x, y, z); }
+    const o = new T.BufferGeometry(); for (const n in g.attributes) o.setAttribute(n, g.attributes[n]); o.setIndex(idx); return o;
+  }
+
   const Diver = (DB.Diver = {
     lean: 0.3, ph: 0, kick: 0, twist: 0, tuck: 0,
     init(scene) {
@@ -18,7 +27,7 @@
       const sk = new T.Skeleton(list, d.bones.map((n) => new T.Matrix4().makeTranslation(-J[n].x, -J[n].y, -J[n].z)));
       const mats = [0, 1].map((i) => { const t = A.maps('rig_diver', i); return DB.UW.material({ map: t.map, normalMap: t.normalMap, normalFlip: -1, emis: 0.1, gloss: i ? 0.4 : 0.2 }); });
       this.head = []; let tris = 0;
-      A.parts('rig_diver').forEach((p, i) => { const m = new T.SkinnedMesh(A.geo('rig_diver', i), mats[p.mat]); m.bind(sk, new T.Matrix4()); m.frustumCulled = false; g.add(m); tris += p.tris; if (/head/.test(p.name)) this.head.push(m); });
+      A.parts('rig_diver').forEach((p, i) => { const m = new T.SkinnedMesh(A.geo('rig_diver', i), mats[p.mat]); m.bind(sk, new T.Matrix4()); m.frustumCulled = false; g.add(m); tris += p.tris; m.userData.near = m.geometry; m.userData.far = coarse(m.geometry, /gear/.test(p.name) ? 0.05 : 0.04); this.farTris = (this.farTris || 0) + m.userData.far.index.count / 3; (this.meshes = this.meshes || []).push(m); if (/head/.test(p.name)) this.head.push(m); });
       this.tris = tris;
     },
 
@@ -43,6 +52,8 @@
         B['foot' + s].quaternion.setFromAxisAngle(X, 1.02 + 0.16 * v);
         B['finA' + s].quaternion.setFromAxisAngle(X, 0.1 + v * this.kick * 0.9); B['finB' + s].quaternion.setFromAxisAngle(X, Math.sin(p + 1.1) * this.kick * 1.3);
       }
+      const cam = DB.camera, away = third && cam ? cam.getWorldPosition(b).distanceTo(eye) : 0, far = away > (this.far ? 6 : 7);      // (a metre of slack, so it does not flicker at the edge)
+      if (far !== this.far) { this.far = far; for (const m of this.meshes) m.geometry = far ? m.userData.far : m.userData.near; }
       for (const m of this.head) m.visible = third;
       this.group.updateMatrixWorld(true);
     },
